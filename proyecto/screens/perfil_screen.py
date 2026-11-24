@@ -204,7 +204,9 @@ class PerfilScreen(MDScreen):
                     color_rgba=ins['color_rgba'],
                     progreso_texto=ins['progreso_texto'],
                     xp_texto=f"+{ins['xp']} XP",
-                    desbloqueado=ins['desbloqueado']
+                    desbloqueado=ins['desbloqueado'],
+                    progreso_pct=ins.get('progreso_pct', 0),
+                    rareza=ins.get('rareza', 'Común')
                 )
                 container.add_widget(item)
 
@@ -290,8 +292,8 @@ class PerfilScreen(MDScreen):
         # Guardar en ~/Descargas
         descargas_dir = os.path.expanduser("~/Descargas")
         os.makedirs(descargas_dir, exist_ok=True)
-        ruta_txt = os.path.join(descargas_dir, "Reporte_Ejecutivo_Habitos.word")
-        ruta_docx = os.path.join(descargas_dir, "Reporte_Ejecutivo_Habitos.pdf")
+        ruta_txt = os.path.join(descargas_dir, "Reporte_Ejecutivo_Habitos.txt")
+        ruta_docx = os.path.join(descargas_dir, "Reporte_Ejecutivo_Habitos.docx")
 
         with open(ruta_txt, "w", encoding="utf-8") as f:
             f.write(reporte_texto)
@@ -302,7 +304,7 @@ class PerfilScreen(MDScreen):
                 "create-word",
                 "--title", f"HabitPulse: Reporte Ejecutivo de {self.nombre_usuario}",
                 "--text", reporte_texto,
-                "--output", ruta_pdf
+                "--output", ruta_docx
             ]
             subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception:
@@ -317,7 +319,7 @@ class PerfilScreen(MDScreen):
             text_color=(0.75, 0.8, 0.9, 1)
         ))
         box.add_widget(MDLabel(
-            text="Archivos guardados en tu carpeta Descargas:\n• Reporte_Ejecutivo_Habitos.txt\n• Reporte_Ejecutivo_Habitos.pdf",
+            text="Archivos guardados en tu carpeta Descargas:\n• Reporte_Ejecutivo_Habitos.txt\n• Reporte_Ejecutivo_Habitos.docx (si create-word está instalado)",
             font_size="10.5sp",
             bold=True,
             theme_text_color="Custom",
