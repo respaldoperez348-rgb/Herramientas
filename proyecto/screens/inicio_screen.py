@@ -1,4 +1,5 @@
-from kivymd.uix.screen import MDScreen
+
+from kivymd.uix.screen import MDScreen # type: ignore
 from kivymd.uix.card import MDCard
 from kivymd.uix.label import MDLabel
 from kivymd.uix.button import MDRaisedButton, MDFlatButton, MDFillRoundFlatButton
@@ -34,6 +35,7 @@ except ImportError:
         sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         from exportar_reporte import exportar_reporte as generar_reporte_excel
 
+
 class InsigniaCardItem(MDCard):
     titulo = StringProperty("")
     descripcion = StringProperty("")
@@ -43,9 +45,14 @@ class InsigniaCardItem(MDCard):
     xp_texto = StringProperty("+100 XP")
     desbloqueado = BooleanProperty(False)
 
+    # Nuevas propiedades para gamificacion visual
+    progreso_pct = NumericProperty(0)
+    rareza = StringProperty("Común")
+
 
 class LogrosModalContent(MDBoxLayout):
     pass
+
 
 class HabitCard(MDCard):
     habit_id = None
@@ -132,6 +139,7 @@ class HabitCard(MDCard):
 
     def toggle_check(self):
         self.completado_hoy = not self.completado_hoy
+
         if self.completado_hoy:
             self.sesiones += 1
             self.racha += 1
@@ -155,7 +163,11 @@ class HabitCard(MDCard):
 
         if self.inicio_screen:
             self.inicio_screen.actualizar_estado_habito(
-                self.habit_id, self.completado_hoy, self.sesiones, self.racha, self.total_min
+                self.habit_id,
+                self.completado_hoy,
+                self.sesiones,
+                self.racha,
+                self.total_min
             )
 
     def ver_detalle(self):
@@ -247,7 +259,7 @@ class NuevoHabitoForm(MDBoxLayout):
         self.size_hint_y = None
         self.height = 290
 
-        # Nombre personalizado (campo libre)
+        # Nombre personalizado
         self.nombre_field = MDTextField(
             hint_text="Nombre del hábito (ej. Meditar, Gym, Leer)",
             mode="rectangle",
@@ -347,6 +359,7 @@ class PerfilForm(MDBoxLayout):
 
 
 class InicioScreen(MDScreen):
+
     _habitos_demo = [
         {
             "id": 1,
@@ -625,8 +638,16 @@ class InicioScreen(MDScreen):
                 }
 
         if self.app and self.app.usuario_actual:
-            self.current_user_id = self.app.usuario_actual.get("id") or self.app.usuario_actual.get("id_usuario", 1)
-            username = self.app.usuario_actual.get("nombre_usuario") or self.app.usuario_actual.get("nombre", "David.tineo")
+            self.current_user_id = (
+                self.app.usuario_actual.get("id")
+                or self.app.usuario_actual.get("id_usuario", 1)
+            )
+
+            username = (
+                self.app.usuario_actual.get("nombre_usuario")
+                or self.app.usuario_actual.get("nombre", "David.tineo")
+            )
+
             avatar = self.app.usuario_actual.get("avatar", "lightning-bolt")
             self.avatar_icono = avatar
 
@@ -642,55 +663,106 @@ class InicioScreen(MDScreen):
             self.load_habits()
 
     def cargar_estadisticas(self):
-        total_sesiones = sum(h.get('total_sesiones', 0) for h in self._habitos_demo)
-        racha_max = max((h.get('racha_dias', 0) for h in self._habitos_demo), default=4)
-        minutos_totales = sum((h.get('total_segundos', 0) // 60) for h in self._habitos_demo)
-        minutos_hoy = sum(h.get('objetivo_diario_minutos', 30) for h in self._habitos_demo if h.get('completado_hoy'))
+        total_sesiones = sum(
+            h.get('total_sesiones', 0) for h in self._habitos_demo
+        )
+
+        racha_max = max(
+            (h.get('racha_dias', 0) for h in self._habitos_demo),
+            default=4
+        )
+
+        minutos_totales = sum(
+            h.get('total_segundos', 0) // 60 for h in self._habitos_demo
+        )
+
+        minutos_hoy = sum(
+            h.get('objetivo_diario_minutos', 30)
+            for h in self._habitos_demo
+            if h.get('completado_hoy')
+        )
 
         if hasattr(self.ids, 'sesiones'):
             self.ids.sesiones.text = str(total_sesiones)
+
         if hasattr(self.ids, 'tiempo'):
             self.ids.tiempo.text = str(minutos_totales or 120)
+
         if hasattr(self.ids, 'racha'):
             self.ids.racha.text = f"{racha_max}d"
+
         if hasattr(self.ids, 'racha_header'):
             self.ids.racha_header.text = f"{racha_max} días"
+
         if hasattr(self.ids, 'hoy'):
             self.ids.hoy.text = f"{minutos_hoy}m"
 
     def calcular_progreso_general(self):
         total = len(self._habitos_demo)
+
         if total == 0:
             porcentaje = 0
         else:
-            completados = sum(1 for h in self._habitos_demo if h.get('completado_hoy'))
+            completados = sum(
+                1 for h in self._habitos_demo
+                if h.get('completado_hoy')
+            )
             porcentaje = int((completados / total) * 100)
 
         if hasattr(self.ids, 'barra_progreso_general'):
             self.ids.barra_progreso_general.value = porcentaje
+
         if hasattr(self.ids, 'progreso_general_porcentaje'):
             self.ids.progreso_general_porcentaje.text = f"{porcentaje}%"
 
-        # Integrar cálculo dinámico de Gamificación y RPG de Hábitos
-        minutos_totales = sum((h.get('total_segundos', 0) // 60) for h in self._habitos_demo)
-        estado_rpg = SistemaGamificacion.calcular_estado_rpg(self._habitos_demo, minutos_temporizador=minutos_totales)
+        # Calculo dinamico de gamificacion RPG
+        minutos_totales = sum(
+            h.get('total_segundos', 0) // 60
+            for h in self._habitos_demo
+        )
+
+        estado_rpg = SistemaGamificacion.calcular_estado_rpg(
+            self._habitos_demo,
+            minutos_temporizador=minutos_totales
+        )
 
         if hasattr(self.ids, 'nivel_xp_text'):
             self.ids.nivel_xp_text.text = estado_rpg['texto_resumen']
-        if hasattr(self.ids, 'texto_insignias_banner'):
-            self.ids.texto_insignias_banner.text = f"Logros RPG: {estado_rpg['desbloqueadas_count']}/{estado_rpg['total_insignias']} Desbloqueadas (+{estado_rpg['xp_total']} XP)"
 
-        # Revisar si se acaba de desbloquear una insignia durante la interacción
-        desbloqueadas_ahora = {i['id'] for i in estado_rpg['insignias'] if i['desbloqueado']}
-        if hasattr(self, '_insignias_desbloqueadas_previas') and self._insignias_desbloqueadas_previas:
-            nuevas = desbloqueadas_ahora - self._insignias_desbloqueadas_previas
+        if hasattr(self.ids, 'texto_insignias_banner'):
+            self.ids.texto_insignias_banner.text = (
+                f"Logros RPG: {estado_rpg['desbloqueadas_count']}/"
+                f"{estado_rpg['total_insignias']} Desbloqueadas "
+                f"(+{estado_rpg['xp_total']} XP)"
+            )
+
+        # Detectar nuevas insignias desbloqueadas
+        desbloqueadas_ahora = {
+            i['id'] for i in estado_rpg['insignias']
+            if i['desbloqueado']
+        }
+
+        if self._insignias_desbloqueadas_previas:
+            nuevas = (
+                desbloqueadas_ahora -
+                self._insignias_desbloqueadas_previas
+            )
+
             for nid in nuevas:
                 if nid not in self._notificacion_mostrada:
-                    ins_info = next((i for i in estado_rpg['insignias'] if i['id'] == nid), None)
+                    ins_info = next(
+                        (
+                            i for i in estado_rpg['insignias']
+                            if i['id'] == nid
+                        ),
+                        None
+                    )
+
                     if ins_info:
                         self.mostrar_felicitacion_logro(ins_info)
                         self._notificacion_mostrada.add(nid)
                         break
+
         self._insignias_desbloqueadas_previas = desbloqueadas_ahora
 
     def filtrar_habitos(self, texto):
@@ -704,12 +776,11 @@ class InicioScreen(MDScreen):
 
                 habits = self._habitos_demo
 
-                # Filtrar si hay texto en el buscador
                 if self.filtro_busqueda:
                     habits = [
                         h for h in habits
-                        if self.filtro_busqueda in h['nombre'].lower() or
-                           self.filtro_busqueda in h.get('categoria', '').lower()
+                        if self.filtro_busqueda in h['nombre'].lower()
+                        or self.filtro_busqueda in h.get('categoria', '').lower()
                     ]
 
                 for habit in habits:
@@ -719,7 +790,10 @@ class InicioScreen(MDScreen):
                         descripcion=habit.get('descripcion', ''),
                         sesiones=habit.get('total_sesiones', 0),
                         racha=habit.get('racha_dias', 0),
-                        total_min=habit.get('total_segundos', 0) // 60 if habit.get('total_segundos') else 30,
+                        total_min=(
+                            habit.get('total_segundos', 0) // 60
+                            if habit.get('total_segundos') else 30
+                        ),
                         objetivo=habit.get('objetivo_diario_minutos', 30),
                         categoria=habit.get('categoria', 'Salud'),
                         horario=habit.get('horario', '07:00 PM'),
@@ -730,11 +804,15 @@ class InicioScreen(MDScreen):
                         app=self.app,
                         inicio_screen=self
                     )
+
                     self.ids.habits_container.add_widget(card)
+
         except Exception as e:
             print(f"Error cargando hábitos: {e}")
 
-    def actualizar_estado_habito(self, habit_id, completado, sesiones, racha, total_min):
+    def actualizar_estado_habito(
+        self, habit_id, completado, sesiones, racha, total_min
+    ):
         for h in self._habitos_demo:
             if h['id'] == habit_id:
                 h['completado_hoy'] = completado
@@ -742,11 +820,13 @@ class InicioScreen(MDScreen):
                 h['racha_dias'] = racha
                 h['total_segundos'] = total_min * 60
                 break
+
         self.cargar_estadisticas()
         self.calcular_progreso_general()
 
     def add_new_habit(self):
         form = NuevoHabitoForm()
+
         self.dialog = MDDialog(
             title="Nuevo Hábito HabitPulse",
             type="custom",
@@ -764,6 +844,7 @@ class InicioScreen(MDScreen):
             ],
             size_hint=(0.9, None)
         )
+
         self.dialog.open()
 
     def crear_habito(self, form):
@@ -777,89 +858,80 @@ class InicioScreen(MDScreen):
 
         try:
             objetivo = int(obj_text) if obj_text else 30
-        except (TypeError, ValueError):
+        except ValueError:
             objetivo = 30
 
-        descripcion = f"Hábito de {categoria}"
-        base_datos = getattr(self.app, "base_datos", None) if self.app else None
-        guardado = None
+        nuevo_h = {
+            "id": max(
+                (h['id'] for h in self._habitos_demo),
+                default=0
+            ) + 1,
+            "nombre": nombre,
+            "descripcion": f"Hábito de {categoria}",
+            "total_sesiones": 0,
+            "racha_dias": 0,
+            "total_segundos": 0,
+            "objetivo_diario_minutos": objetivo,
+            "categoria": categoria,
+            "horario": horario,
+            "completado_hoy": False
+        }
 
-        if base_datos and hasattr(base_datos, "crear_habito"):
-            try:
-                guardado = base_datos.crear_habito(
-                    self.current_user_id or 1,
-                    nombre,
-                    descripcion,
-                    objetivo,
-                    categoria,
-                    horario,
-                )
-            except Exception as e:
-                print(f"Error creando hábito en BD: {e}")
-                guardado = None
+        self._habitos_demo.append(nuevo_h)
 
-            if not guardado:
-                self._mostrar_dialogo_reporte(
-                    "No se pudo guardar",
-                    "El hábito no se guardó en la base de datos. "
-                    "Revisa la consola para más detalle.",
-                )
-                return
-
-            if self.dialog:
-                self.dialog.dismiss()
-            self._refrescar_habitos_desde_bd()
-            for h in self._habitos_demo:
-                if h.get("id") == guardado.get("id"):
-                    h["horario"] = horario
-                    break
-        else:
-            # Respaldo local si la capa de BD no está disponible.
-            nuevo_h = {
-                "id": len(self._habitos_demo) + 1,
-                "nombre": nombre,
-                "descripcion": descripcion,
-                "total_sesiones": 0,
-                "racha_dias": 0,
-                "total_segundos": 0,
-                "objetivo_diario_minutos": objetivo,
-                "categoria": categoria,
-                "horario": horario,
-                "completado_hoy": False,
-                "_origen": "local",
-            }
-            self._habitos_demo.append(nuevo_h)
-            if self.dialog:
-                self.dialog.dismiss()
+        if self.dialog:
+            self.dialog.dismiss()
 
         self.cargar_estadisticas()
         self.calcular_progreso_general()
         self.load_habits()
 
     def abrir_detalle_habito(self, habit_id):
-        habito = next((h for h in self._habitos_demo if h['id'] == habit_id), None)
+        habito = next(
+            (h for h in self._habitos_demo if h['id'] == habit_id),
+            None
+        )
+
         if not habito:
             return
+
         if self.app:
             self.app.habito_seleccionado = {
                 "id": habito['id'],
                 "nombre": habito['nombre'],
-                "descripcion": habito.get('descripcion', f"Hábito de {habito.get('categoria', 'Salud')}"),
-                "objetivo_diario_minutos": habito.get('objetivo_diario_minutos', 30),
+                "descripcion": habito.get(
+                    'descripcion',
+                    f"Hábito de {habito.get('categoria', 'Salud')}"
+                ),
+                "objetivo_diario_minutos": habito.get(
+                    'objetivo_diario_minutos', 30
+                ),
                 "categoria": habito.get('categoria', 'Salud'),
                 "horario": habito.get('horario', '07:00 PM'),
                 "total_sesiones": habito.get('total_sesiones', 0),
                 "racha_dias": habito.get('racha_dias', 0),
                 "total_segundos": habito.get('total_segundos', 0),
-                "total_min": (habito.get('total_segundos', 0) // 60) if habito.get('total_segundos') else 0,
-                "minutos_hoy": habito.get('objetivo_diario_minutos', 30) if habito.get('completado_hoy') else 0,
-                "completado_hoy": habito.get('completado_hoy', False),
-                "origen": habito.get('_origen', 'demo')
+                "total_min": (
+                    habito.get('total_segundos', 0) // 60
+                ),
+                "minutos_hoy": (
+                    habito.get('objetivo_diario_minutos', 30)
+                    if habito.get('completado_hoy') else 0
+                ),
+                "completado_hoy": habito.get('completado_hoy', False)
             }
-            self.app.cambiar_pantalla('detalle_habito', direccion='left')
+
+            self.app.cambiar_pantalla(
+                'detalle_habito',
+                direccion='left'
+            )
 
     def editar_habito_dialog(self, habit_id):
-        habito = next((h for h in self._habitos_demo if h['id'] == habit_id), None)
+        habito = next(
+            (h for h in self._habitos_demo if h['id'] == habit_id),
+            None
+        )
+
         if not habito:
             return
 
@@ -867,7 +939,9 @@ class InicioScreen(MDScreen):
         form.nombre_field.text = habito['nombre']
         form.cat_field.text = habito.get('categoria', 'Salud')
         form.horario_field.text = habito.get('horario', '07:00 PM')
-        form.obj_field.text = str(habito.get('objetivo_diario_minutos', 30))
+        form.obj_field.text = str(
+            habito.get('objetivo_diario_minutos', 30)
+        )
 
         self.dialog = MDDialog(
             title="Editar Hábito",
@@ -881,22 +955,28 @@ class InicioScreen(MDScreen):
                 MDRaisedButton(
                     text="Guardar",
                     md_bg_color=(0.88, 0.11, 0.28, 1),
-                    on_release=lambda x: self.actualizar_habito(habit_id, form)
+                    on_release=lambda x: self.actualizar_habito(
+                        habit_id, form
+                    )
                 )
             ],
             size_hint=(0.9, None)
         )
+
         self.dialog.open()
 
     def actualizar_habito(self, habit_id, form):
         nombre = form.nombre_field.text.strip()
+
         if not nombre:
             return
+
         categoria = form.cat_field.text.strip() or "Salud"
         horario = form.horario_field.text.strip() or "07:00 PM"
+
         try:
             objetivo = int(form.obj_field.text.strip())
-        except (TypeError, ValueError):
+        except ValueError:
             objetivo = 30
 
         habito = next((h for h in self._habitos_demo if h.get("id") == habit_id), None)
@@ -940,13 +1020,21 @@ class InicioScreen(MDScreen):
             if self.dialog:
                 self.dialog.dismiss()
 
+        if self.dialog:
+            self.dialog.dismiss()
+
         self.cargar_estadisticas()
         self.calcular_progreso_general()
         self.load_habits()
 
     def eliminar_habito_dialog(self, habit_id):
-        habito = next((h for h in self._habitos_demo if h['id'] == habit_id), None)
+        habito = next(
+            (h for h in self._habitos_demo if h['id'] == habit_id),
+            None
+        )
+
         nombre = habito['nombre'] if habito else "este hábito"
+
         self.dialog = MDDialog(
             title="¿Eliminar Hábito?",
             text=(f"¿Estás seguro de que deseas eliminar '{nombre}'?\n\n"
@@ -964,15 +1052,16 @@ class InicioScreen(MDScreen):
             ],
             size_hint=(0.85, None)
         )
+
         self.dialog.open()
 
     def eliminar_habito(self, habit_id):
-        habito = next((h for h in self._habitos_demo if h.get("id") == habit_id), None)
-        if not habito:
-            return
-
-        base_datos = getattr(self.app, "base_datos", None) if self.app else None
-        if habito.get("_origen") == "bd" and base_datos and hasattr(base_datos, "eliminar_habito"):
+        if (
+            hasattr(self, 'app')
+            and self.app
+            and hasattr(self.app, 'base_datos')
+            and self.app.base_datos
+        ):
             try:
                 eliminado = base_datos.eliminar_habito(habit_id)
             except Exception as e:
@@ -993,8 +1082,14 @@ class InicioScreen(MDScreen):
                 h for h in self._habitos_demo if h.get("id") != habit_id
             ]
 
+        self._habitos_demo = [
+            h for h in self._habitos_demo
+            if h['id'] != habit_id
+        ]
+
         if self.dialog:
             self.dialog.dismiss()
+
         self.cargar_estadisticas()
         self.calcular_progreso_general()
         self.load_habits()
@@ -1003,28 +1098,59 @@ class InicioScreen(MDScreen):
         self.ir_a_perfil()
 
     def abrir_logros_dialog(self):
-        minutos_totales = sum((h.get('total_segundos', 0) // 60) for h in self._habitos_demo)
-        estado_rpg = SistemaGamificacion.calcular_estado_rpg(self._habitos_demo, minutos_temporizador=minutos_totales)
-        
+        minutos_totales = sum(
+            h.get('total_segundos', 0) // 60
+            for h in self._habitos_demo
+        )
+
+        estado_rpg = SistemaGamificacion.calcular_estado_rpg(
+            self._habitos_demo,
+            minutos_temporizador=minutos_totales
+        )
+
         content = LogrosModalContent()
+
         if hasattr(content.ids, 'titulo_rango_rpg'):
-            content.ids.titulo_rango_rpg.text = f"Nivel {estado_rpg['nivel']}: {estado_rpg['rango']}"
+            content.ids.titulo_rango_rpg.text = (
+                f"Nivel {estado_rpg['nivel']}: "
+                f"{estado_rpg['rango']}"
+            )
+
         if hasattr(content.ids, 'icono_rango_rpg'):
             content.ids.icono_rango_rpg.icon = estado_rpg['icono_rango']
+
         if hasattr(content.ids, 'conteo_desbloqueadas_texto'):
-            content.ids.conteo_desbloqueadas_texto.text = f"{estado_rpg['desbloqueadas_count']}/{estado_rpg['total_insignias']} Insignias"
+            content.ids.conteo_desbloqueadas_texto.text = (
+                f"{estado_rpg['desbloqueadas_count']}/"
+                f"{estado_rpg['total_insignias']} Insignias"
+            )
+
         if hasattr(content.ids, 'barra_nivel_modal'):
-            content.ids.barra_nivel_modal.value = estado_rpg['porcentaje_nivel']
+            content.ids.barra_nivel_modal.value = (
+                estado_rpg['porcentaje_nivel']
+            )
+
         if hasattr(content.ids, 'xp_progreso_modal'):
-            content.ids.xp_progreso_modal.text = f"{estado_rpg['xp_total']} / {estado_rpg['xp_max']} XP Acumulados"
+            content.ids.xp_progreso_modal.text = (
+                f"{estado_rpg['xp_total']} / "
+                f"{estado_rpg['xp_max']} XP Acumulados"
+            )
+
         if hasattr(content.ids, 'siguiente_nivel_modal'):
-            falta_xp = max(0, estado_rpg['xp_max'] - estado_rpg['xp_total'])
-            content.ids.siguiente_nivel_modal.text = f"Faltan {falta_xp} XP para Nvl {estado_rpg['nivel']+1}"
-        
+            falta_xp = max(
+                0,
+                estado_rpg['xp_max'] - estado_rpg['xp_total']
+            )
+
+            content.ids.siguiente_nivel_modal.text = (
+                f"Faltan {falta_xp} XP para Nvl "
+                f"{estado_rpg['nivel'] + 1}"
+            )
+
         if hasattr(content.ids, 'contenedor_insignias'):
             container = content.ids.contenedor_insignias
             container.clear_widgets()
-            
+
             for ins in estado_rpg['insignias']:
                 item = InsigniaCardItem(
                     titulo=ins['titulo'],
@@ -1033,10 +1159,15 @@ class InicioScreen(MDScreen):
                     color_rgba=ins['color_rgba'],
                     progreso_texto=ins['progreso_texto'],
                     xp_texto=f"+{ins['xp']} XP",
-                    desbloqueado=ins['desbloqueado']
+                    desbloqueado=ins['desbloqueado'],
+
+                    # Nuevas propiedades
+                    progreso_pct=ins.get('progreso_pct', 0),
+                    rareza=ins.get('rareza', 'Común')
                 )
+
                 container.add_widget(item)
-        
+
         self.dialog = MDDialog(
             title="🏆 Logros & Rango RPG HabitPulse",
             type="custom",
@@ -1050,12 +1181,19 @@ class InicioScreen(MDScreen):
             ],
             size_hint=(0.95, None)
         )
+
         self.dialog.open()
 
     def mostrar_felicitacion_logro(self, ins_info):
         dlg = MDDialog(
             title="🏆 ¡NUEVA INSIGNIA DESBLOQUEADA!",
-            text=f"¡Excelente constancia! Has desbloqueado '{ins_info['titulo']}' ({ins_info['descripcion']}). Has sumado +{ins_info['xp']} XP para tu rango RPG.",
+            text=(
+                f"¡Excelente constancia! Has desbloqueado "
+                f"'{ins_info['titulo']}' "
+                f"({ins_info['descripcion']}). "
+                f"Has sumado +{ins_info['xp']} XP "
+                f"para tu rango RPG."
+            ),
             buttons=[
                 MDRaisedButton(
                     text="¡Aceptar!",
@@ -1065,11 +1203,13 @@ class InicioScreen(MDScreen):
             ],
             size_hint=(0.85, None)
         )
+
         dlg.open()
 
     def cerrar_sesion_desde_perfil(self):
         if self.dialog:
             self.dialog.dismiss()
+
         if self.app:
             self.app.cerrar_sesion()
 

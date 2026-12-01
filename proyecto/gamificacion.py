@@ -1,181 +1,292 @@
-"""
-Módulo de Gamificación y Sistema de Logros (RPG de Hábitos) para HabitPulse.
-Gestiona el cálculo de experiencia (XP), niveles, rangos e insignias desbloqueables.
+
+"""Motor de gamificacion de HabitTracker.
+Calcula insignias y progreso usando los campos existentes de los habitos.
 """
 
 class SistemaGamificacion:
-    # Definición de niveles y rangos RPG
     NIVELES = [
         {"nivel": 1, "rango": "Novato Constante", "xp_min": 0, "xp_max": 250, "icono": "seedling"},
         {"nivel": 2, "rango": "Guardián del Enfoque", "xp_min": 250, "xp_max": 500, "icono": "shield-check"},
-        {"nivel": 3, "rango": "Maestro HabitPulse", "xp_min": 500, "xp_max": 850, "icono": "crown"},
-        {"nivel": 4, "rango": "Titán de la Rutina", "xp_min": 850, "xp_max": 1300, "icono": "fire-circle"},
-        {"nivel": 5, "rango": "Leyenda Atómica", "xp_min": 1300, "xp_max": 2000, "icono": "star-shooting"}
+        {"nivel": 3, "rango": "Maestro HabitTracker", "xp_min": 500, "xp_max": 850, "icono": "crown"},
+        {"nivel": 4, "rango": "Titán de la Rutina", "xp_min": 850, "xp_max": 1300, "icono": "fire"},
+        {"nivel": 5, "rango": "Leyenda de la Constancia", "xp_min": 1300, "xp_max": 2000, "icono": "star"},
     ]
+
+    @staticmethod
+    def _numero(valor):
+        try:
+            return max(0, int(valor or 0))
+        except (TypeError, ValueError):
+            return 0
 
     @classmethod
     def evaluar_insignias(cls, habitos, minutos_temporizador=0):
-        """
-        Evalúa el estado de todas las insignias del sistema basadas en los hábitos actuales
-        y el tiempo registrado en temporizador.
-        """
         habitos = habitos or []
 
-        # Métricas clave
-        racha_max = max((h.get('racha_dias', 0) for h in habitos), default=0)
-        
-        # Verificar madrugador (hábito completado con horario de mañana <= 08:00 AM)
-        es_madrugador = False
-        for h in habitos:
-            horario = str(h.get('horario', '')).upper()
-            completado = h.get('completado_hoy', False)
-            if completado and ("08:00 AM" in horario or "07:00 AM" in horario or "06:00 AM" in horario or "05:00 AM" in horario):
-                es_madrugador = True
-                break
-            # Fallback: si se llama 'Beber 2L de agua' o 'agua' y está completado
-            if completado and "agua" in h.get('nombre', '').lower():
-                es_madrugador = True
-                break
+        racha_max = max(
+            (cls._numero(h.get("racha_dias")) for h in habitos),
+            default=0
+        )
 
-        # Minutos acumulados totales (de temporizador + minutos registrados en hábitos)
-        minutos_habitos = sum((h.get('total_segundos', 0) // 60) for h in habitos)
-        minutos_totales = max(minutos_temporizador, minutos_habitos)
-
-        # Cumplimiento diario
         total_habitos = len(habitos)
-        completados_hoy = sum(1 for h in habitos if h.get('completado_hoy', False))
-        porcentaje_dia = (completados_hoy / total_habitos * 100) if total_habitos > 0 else 0
 
-        insignias = [
-            {
-                "id": "racha_fuego",
-                "titulo": "Racha de Fuego",
-                "descripcion": "7 días seguidos cumpliendo un hábito",
-                "icono": "fire",
-                "color_hex": "#FF7A00",
-                "color_rgba": (1, 0.48, 0.05, 1),
-                "xp": 150,
-                "meta": 7,
-                "unidad": "días",
-                "progreso_actual": min(7, racha_max),
-                "desbloqueado": racha_max >= 7,
-                "progreso_texto": f"{min(7, racha_max)}/7 días de racha"
-            },
-            {
-                "id": "madrugador",
-                "titulo": "Madrugador",
-                "descripcion": "Registrar o cumplir un hábito antes de las 8:00 AM",
-                "icono": "weather-sunset-up",
-                "color_hex": "#FFB800",
-                "color_rgba": (1, 0.72, 0.0, 1),
-                "xp": 100,
-                "meta": 1,
-                "unidad": "hábito",
-                "progreso_actual": 1 if es_madrugador else 0,
-                "desbloqueado": es_madrugador,
-                "progreso_texto": "¡Completado a las 8:00 AM!" if es_madrugador else "Cumple un hábito antes de 8:00 AM"
-            },
-            {
-                "id": "enfoque_absoluto",
-                "titulo": "Enfoque Absoluto",
-                "descripcion": "Acumular 60 minutos con el temporizador",
-                "icono": "timer-sand-complete",
-                "color_hex": "#00F7FF",
-                "color_rgba": (0, 0.97, 1, 1),
-                "xp": 200,
-                "meta": 60,
-                "unidad": "min",
-                "progreso_actual": min(60, minutos_totales),
-                "desbloqueado": minutos_totales >= 60,
-                "progreso_texto": f"{min(60, minutos_totales)}/60 min enfocados"
-            },
-            {
-                "id": "maestro_disciplina",
-                "titulo": "Maestro de Disciplina",
-                "descripcion": "Completar el 100% de los hábitos del día",
-                "icono": "shield-crown",
-                "color_hex": "#E11D48",
-                "color_rgba": (0.88, 0.11, 0.28, 1),
-                "xp": 120,
-                "meta": 100,
-                "unidad": "%",
-                "progreso_actual": int(porcentaje_dia),
-                "desbloqueado": total_habitos > 0 and completados_hoy == total_habitos,
-                "progreso_texto": f"{int(porcentaje_dia)}% de hábitos hoy"
-            },
-            {
-                "id": "iniciado_zen",
-                "titulo": "Iniciado Zen",
-                "descripcion": "Crear y registrar tu primer hábito personalizado",
-                "icono": "meditation",
-                "color_hex": "#10B981",
-                "color_rgba": (0.16, 0.85, 0.55, 1),
-                "xp": 50,
-                "meta": 1,
-                "unidad": "hábito",
-                "progreso_actual": 1 if total_habitos >= 1 else 0,
-                "desbloqueado": total_habitos >= 1,
-                "progreso_texto": f"{total_habitos} hábito(s) activos"
-            }
+        completados = sum(
+            1 for h in habitos if h.get("completado_hoy", False)
+        )
+
+        porcentaje = (
+            completados / total_habitos * 100
+            if total_habitos else 0
+        )
+
+        minutos_habitos = sum(
+            cls._numero(h.get("total_segundos")) // 60
+            for h in habitos
+        )
+
+        minutos = max(
+            cls._numero(minutos_temporizador),
+            minutos_habitos
+        )
+
+        sesiones = sum(
+            cls._numero(h.get("total_sesiones"))
+            for h in habitos
+        )
+
+        # Comprueba si se ha completado un hábito
+        # cuyo horario programado es antes de las 8 AM.
+        habito_matutino = any(
+            h.get("completado_hoy", False)
+            and any(
+                t in str(h.get("horario", "")).upper()
+                for t in (
+                    "05:00 AM",
+                    "06:00 AM",
+                    "07:00 AM",
+                    "08:00 AM"
+                )
+            )
+            for h in habitos
+        )
+
+        definiciones = [
+            (
+                "primer_paso", "Primer paso",
+                "Crea tu primer hábito", "medal",
+                "#22C55E", 40, 1, total_habitos,
+                "hábitos", "Comienza creando un hábito", "Común"
+            ),
+            (
+                "coleccionista", "Coleccionista",
+                "Mantén 3 hábitos activos", "layers",
+                "#38BDF8", 60, 3, total_habitos,
+                "hábitos", "Crea 3 hábitos", "Común"
+            ),
+            (
+                "arquitecto_rutinas", "Arquitecto de rutinas",
+                "Mantén 5 hábitos activos", "view-grid",
+                "#8B5CF6", 100, 5, total_habitos,
+                "hábitos", "Crea 5 hábitos", "Rara"
+            ),
+            (
+                "primer_cumplimiento", "¡Hecho está!",
+                "Completa al menos un hábito hoy", "check-circle",
+                "#10B981", 50, 1, completados,
+                "hábitos", "Completa un hábito hoy", "Común"
+            ),
+            (
+                "dia_perfecto", "Día perfecto",
+                "Completa todos tus hábitos del día", "star-circle",
+                "#F59E0B", 120, 100, int(porcentaje),
+                "%", "Completa el 100% de hoy", "Épica"
+            ),
+            (
+                "racha_3", "En marcha",
+                "Consigue una racha de 3 días", "fire",
+                "#FB923C", 60, 3, racha_max,
+                "días", "Alcanza 3 días de racha", "Común"
+            ),
+            (
+                "racha_fuego", "Racha de fuego",
+                "Consigue una racha de 7 días", "fire",
+                "#F97316", 150, 7, racha_max,
+                "días", "Alcanza 7 días de racha", "Rara"
+            ),
+            (
+                "racha_14", "Voluntad de acero",
+                "Consigue una racha de 14 días", "shield-star",
+                "#EF4444", 250, 14, racha_max,
+                "días", "Alcanza 14 días de racha", "Épica"
+            ),
+            (
+                "racha_30", "Imparable",
+                "Consigue una racha de 30 días", "trophy",
+                "#EAB308", 500, 30, racha_max,
+                "días", "Alcanza 30 días de racha", "Legendaria"
+            ),
+            (
+                "madrugador", "Amanecer productivo",
+                "Completa un hábito programado antes de las 8:00 AM",
+                "weather-sunset-up", "#FBBF24", 100, 1,
+                1 if habito_matutino else 0,
+                "hábito", "Completa un hábito matutino", "Rara"
+            ),
+            (
+                "enfoque_60", "Enfoque absoluto",
+                "Acumula 60 minutos de concentración", "timer-sand",
+                "#06B6D4", 120, 60, minutos,
+                "min", "Acumula 60 minutos", "Rara"
+            ),
+            (
+                "enfoque_180", "Mente enfocada",
+                "Acumula 180 minutos de concentración", "brain",
+                "#6366F1", 220, 180, minutos,
+                "min", "Acumula 180 minutos", "Épica"
+            ),
+            (
+                "enfoque_600", "Maestro del enfoque",
+                "Acumula 600 minutos de concentración", "head-lightbulb",
+                "#A78BFA", 400, 600, minutos,
+                "min", "Acumula 600 minutos", "Legendaria"
+            ),
+            (
+                "sesiones_10", "Diez sesiones",
+                "Registra 10 sesiones de hábito", "numeric-10-box",
+                "#14B8A6", 100, 10, sesiones,
+                "sesiones", "Registra 10 sesiones", "Rara"
+            ),
+            (
+                "sesiones_50", "Disciplina constante",
+                "Registra 50 sesiones de hábito", "target",
+                "#EC4899", 250, 50, sesiones,
+                "sesiones", "Registra 50 sesiones", "Épica"
+            ),
         ]
+
+        insignias = []
+
+        colores = {
+            "Común": (0.35, 0.75, 0.55, 1),
+            "Rara": (0.20, 0.65, 1.0, 1),
+            "Épica": (0.65, 0.40, 1.0, 1),
+            "Legendaria": (1.0, 0.68, 0.12, 1),
+        }
+
+        for (
+            ident, titulo, descripcion, icono,
+            hex_color, xp, meta, actual,
+            unidad, pista, rareza
+        ) in definiciones:
+
+            progreso = min(meta, actual)
+            desbloqueado = actual >= meta
+
+            pct = (
+                int((progreso / meta) * 100)
+                if meta else 0
+            )
+
+            if desbloqueado:
+                texto = f"✓ Logrado · {meta} {unidad}"
+            else:
+                texto = (
+                    f"{progreso}/{meta} {unidad} · {pista}"
+                )
+
+            insignias.append({
+                "id": ident,
+                "titulo": titulo,
+                "descripcion": descripcion,
+                "icono": icono,
+                "color_hex": hex_color,
+                "color_rgba": colores[rareza],
+                "xp": xp,
+                "meta": meta,
+                "unidad": unidad,
+                "progreso_actual": progreso,
+                "progreso_pct": pct,
+                "desbloqueado": desbloqueado,
+                "progreso_texto": texto,
+                "rareza": rareza,
+            })
 
         return insignias
 
     @classmethod
-    def calcular_estado_rpg(cls, habitos, minutos_temporizador=0):
-        """
-        Calcula el progreso completo de RPG: XP acumulado, nivel, rango y lista de insignias.
-        """
-        insignias = cls.evaluar_insignias(habitos, minutos_temporizador)
-        
-        # XP base inicial para David
+    def calcular_estado_rpg(
+        cls, habitos, minutos_temporizador=0
+    ):
+        habitos = habitos or []
+
+        insignias = cls.evaluar_insignias(
+            habitos, minutos_temporizador
+        )
+
+        completados = sum(
+            1 for h in habitos if h.get("completado_hoy", False)
+        )
+
+        minutos_habitos = sum(
+            cls._numero(h.get("total_segundos")) // 60
+            for h in habitos
+        )
+
+        minutos = max(
+            cls._numero(minutos_temporizador),
+            minutos_habitos
+        )
+
+        # Mantiene el esquema de XP existente.
         xp_base = 250
-        
-        # XP por hábitos completados hoy (+40 XP cada uno)
-        completados = sum(1 for h in habitos if h.get('completado_hoy', False))
         xp_habitos = completados * 40
-        
-        # XP por tiempo de enfoque (+1 XP por cada 2 minutos)
-        minutos_habitos = sum((h.get('total_segundos', 0) // 60) for h in habitos)
-        minutos_totales = max(minutos_temporizador, minutos_habitos)
-        xp_tiempo = minutos_totales // 2
-        
-        # XP por insignias desbloqueadas
-        xp_insignias = sum(i['xp'] for i in insignias if i['desbloqueado'])
-        
-        xp_total = xp_base + xp_habitos + xp_tiempo + xp_insignias
+        xp_tiempo = minutos // 2
 
-        # Determinar nivel actual
+        xp_insignias = sum(
+            i["xp"] for i in insignias if i["desbloqueado"]
+        )
+
+        xp_total = (
+            xp_base + xp_habitos + xp_tiempo + xp_insignias
+        )
+
         nivel_info = cls.NIVELES[0]
-        for n in cls.NIVELES:
-            if xp_total >= n["xp_min"]:
-                nivel_info = n
 
-        nivel_num = nivel_info["nivel"]
-        rango_nombre = nivel_info["rango"]
-        icono_rango = nivel_info["icono"]
+        for nivel in cls.NIVELES:
+            if xp_total >= nivel["xp_min"]:
+                nivel_info = nivel
+
         xp_min = nivel_info["xp_min"]
         xp_max = nivel_info["xp_max"]
+        tramo = xp_max - xp_min
 
-        # Porcentaje de avance hacia el siguiente nivel
-        rango_xp = xp_max - xp_min
-        xp_ganado_en_nivel = max(0, xp_total - xp_min)
-        porcentaje_nivel = min(100, int((xp_ganado_en_nivel / rango_xp) * 100)) if rango_xp > 0 else 100
+        porcentaje_nivel = (
+            min(
+                100,
+                int(((xp_total - xp_min) / tramo) * 100)
+            )
+            if tramo else 100
+        )
 
-        desbloqueadas_count = sum(1 for i in insignias if i['desbloqueado'])
-        total_insignias = len(insignias)
+        desbloqueadas = sum(
+            1 for i in insignias if i["desbloqueado"]
+        )
 
         return {
             "xp_total": xp_total,
-            "nivel": nivel_num,
-            "rango": rango_nombre,
-            "icono_rango": icono_rango,
+            "nivel": nivel_info["nivel"],
+            "rango": nivel_info["rango"],
+            "icono_rango": nivel_info["icono"],
             "xp_min": xp_min,
             "xp_max": xp_max,
-            "xp_en_nivel": xp_ganado_en_nivel,
+            "xp_en_nivel": max(0, xp_total - xp_min),
             "porcentaje_nivel": porcentaje_nivel,
             "insignias": insignias,
-            "desbloqueadas_count": desbloqueadas_count,
-            "total_insignias": total_insignias,
-            "texto_resumen": f"Nvl {nivel_num} {rango_nombre} • {xp_total} / {xp_max} XP"
+            "desbloqueadas_count": desbloqueadas,
+            "total_insignias": len(insignias),
+            "texto_resumen": (
+                f"Nvl {nivel_info['nivel']} "
+                f"{nivel_info['rango']} • "
+                f"{xp_total} / {xp_max} XP"
+            ),
         }
