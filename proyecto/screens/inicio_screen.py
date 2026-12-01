@@ -356,12 +356,66 @@ class InicioScreen(MDScreen):
         self.current_user_id = None
         self.dialog = None
         self.filtro_busqueda = ""
+        self._habitos_demo = [
+            dict(h, _origen="demo") for h in type(self)._habitos_demo
+        ]
         self._insignias_desbloqueadas_previas = set()
         self._notificacion_mostrada = set()
 
     def ir_a_perfil(self):
         if self.app:
             self.app.cambiar_pantalla('perfil', direccion='left')
+
+    def _refrescar_habitos_desde_bd(self):
+        """Carga los hábitos reales; si la BD está vacía, conserva los demo."""
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
+        if not base_datos or not hasattr(base_datos, "obtener_habitos_usuario"):
+            return False
+
+        user_id = self.current_user_id or 1
+        try:
+            habitos_bd = base_datos.obtener_habitos_usuario(user_id) or []
+        except Exception as e:
+            print(f"Error cargando hábitos de la BD: {e}")
+            return False
+
+        if not habitos_bd:
+            self._habitos_demo = [
+                dict(h, _origen="demo") for h in type(self)._habitos_demo
+            ]
+            return True
+
+        habitos = []
+        for h in habitos_bd:
+            objetivo = int(h.get("objetivo_diario_minutos") or 30)
+            total_segundos = int(h.get("total_segundos") or 0)
+            minutos_hoy = 0
+            if hasattr(base_datos, "obtener_minutos_hoy"):
+                try:
+                    minutos_hoy = int(base_datos.obtener_minutos_hoy(h.get("id")) or 0)
+                except Exception:
+                    minutos_hoy = 0
+
+            porcentaje = int((minutos_hoy / objetivo) * 100) if objetivo else 0
+            habito = dict(h)
+            habito.update({
+                "id": h.get("id"),
+                "descripcion": h.get("descripcion") or "",
+                "objetivo_diario_minutos": objetivo,
+                "categoria": h.get("categoria") or "Salud",
+                "horario": h.get("horario") or "07:00 PM",
+                "total_sesiones": int(h.get("total_sesiones") or 0),
+                "total_segundos": total_segundos,
+                "racha_dias": int(h.get("racha_dias") or 0),
+                "completado_hoy": minutos_hoy >= objetivo if objetivo else False,
+                "progreso_texto": f"{minutos_hoy} / {objetivo} min",
+                "progreso_porcentaje": min(100, porcentaje),
+                "_origen": "bd",
+            })
+            habitos.append(habito)
+
+        self._habitos_demo = habitos
+        return True
 
     def exportar_reporte(self, *args):
         """Botón de Inicio: agenda la generación del Excel sin bloquear el toque."""
@@ -520,6 +574,7 @@ class InicioScreen(MDScreen):
             if hasattr(self.ids, 'avatar_icon'):
                 self.ids.avatar_icon.icon = avatar
 
+            self._refrescar_habitos_desde_bd()
             self.cargar_estadisticas()
             self.calcular_progreso_general()
             self.load_habits()
@@ -660,25 +715,61 @@ class InicioScreen(MDScreen):
 
         try:
             objetivo = int(obj_text) if obj_text else 30
-        except:
+        except (TypeError, ValueError):
             objetivo = 30
 
-        nuevo_h = {
-            "id": len(self._habitos_demo) + 1,
-            "nombre": nombre,
-            "descripcion": f"Hábito de {categoria}",
-            "total_sesiones": 0,
-            "racha_dias": 0,
-            "total_segundos": 0,
-            "objetivo_diario_minutos": objetivo,
-            "categoria": categoria,
-            "horario": horario,
-            "completado_hoy": False
-        }
+        descripcion = f"Hábito de {categoria}"
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
+        guardado = None
 
-        self._habitos_demo.append(nuevo_h)
-        if self.dialog:
-            self.dialog.dismiss()
+        if base_datos and hasattr(base_datos, "crear_habito"):
+            try:
+                guardado = base_datos.crear_habito(
+                    self.current_user_id or 1,
+                    nombre,
+                    descripcion,
+                    objetivo,
+                    categoria,
+                    horario,
+                )
+            except Exception as e:
+                print(f"Error creando hábito en BD: {e}")
+                guardado = None
+
+            if not guardado:
+                self._mostrar_dialogo_reporte(
+                    "No se pudo guardar",
+                    "El hábito no se guardó en la base de datos. "
+                    "Revisa la consola para más detalle.",
+                )
+                return
+
+            if self.dialog:
+                self.dialog.dismiss()
+            self._refrescar_habitos_desde_bd()
+            for h in self._habitos_demo:
+                if h.get("id") == guardado.get("id"):
+                    h["horario"] = horario
+                    break
+        else:
+            # Respaldo local si la capa de BD no está disponible.
+            nuevo_h = {
+                "id": len(self._habitos_demo) + 1,
+                "nombre": nombre,
+                "descripcion": descripcion,
+                "total_sesiones": 0,
+                "racha_dias": 0,
+                "total_segundos": 0,
+                "objetivo_diario_minutos": objetivo,
+                "categoria": categoria,
+                "horario": horario,
+                "completado_hoy": False,
+                "_origen": "local",
+            }
+            self._habitos_demo.append(nuevo_h)
+            if self.dialog:
+                self.dialog.dismiss()
+
         self.cargar_estadisticas()
         self.calcular_progreso_general()
         self.load_habits()
@@ -700,7 +791,8 @@ class InicioScreen(MDScreen):
                 "total_segundos": habito.get('total_segundos', 0),
                 "total_min": (habito.get('total_segundos', 0) // 60) if habito.get('total_segundos') else 0,
                 "minutos_hoy": habito.get('objetivo_diario_minutos', 30) if habito.get('completado_hoy') else 0,
-                "completado_hoy": habito.get('completado_hoy', False)
+                "completado_hoy": habito.get('completado_hoy', False),
+                "origen": habito.get('_origen', 'demo')
             }
             self.app.cambiar_pantalla('detalle_habito', direccion='left')
 
@@ -742,19 +834,50 @@ class InicioScreen(MDScreen):
         horario = form.horario_field.text.strip() or "07:00 PM"
         try:
             objetivo = int(form.obj_field.text.strip())
-        except:
+        except (TypeError, ValueError):
             objetivo = 30
 
-        for h in self._habitos_demo:
-            if h['id'] == habit_id:
-                h['nombre'] = nombre
-                h['categoria'] = categoria
-                h['horario'] = horario
-                h['objetivo_diario_minutos'] = objetivo
-                break
+        habito = next((h for h in self._habitos_demo if h.get("id") == habit_id), None)
+        if not habito:
+            return
 
-        if self.dialog:
-            self.dialog.dismiss()
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
+        if habito.get("_origen") == "bd" and base_datos and hasattr(base_datos, "actualizar_habito"):
+            descripcion = habito.get("descripcion") or f"Hábito de {categoria}"
+            try:
+                actualizado = base_datos.actualizar_habito(
+                    habit_id, nombre, descripcion, objetivo, categoria, horario
+                )
+            except Exception as e:
+                print(f"Error actualizando hábito en BD: {e}")
+                actualizado = False
+
+            if not actualizado:
+                self._mostrar_dialogo_reporte(
+                    "No se pudo actualizar",
+                    "El hábito no se actualizó en la base de datos. "
+                    "Revisa la consola para más detalle.",
+                )
+                return
+
+            if self.dialog:
+                self.dialog.dismiss()
+            self._refrescar_habitos_desde_bd()
+            for h in self._habitos_demo:
+                if h.get("id") == habit_id:
+                    h["horario"] = horario
+                    break
+        else:
+            for h in self._habitos_demo:
+                if h.get("id") == habit_id:
+                    h['nombre'] = nombre
+                    h['categoria'] = categoria
+                    h['horario'] = horario
+                    h['objetivo_diario_minutos'] = objetivo
+                    break
+            if self.dialog:
+                self.dialog.dismiss()
+
         self.cargar_estadisticas()
         self.calcular_progreso_general()
         self.load_habits()
@@ -781,13 +904,32 @@ class InicioScreen(MDScreen):
         self.dialog.open()
 
     def eliminar_habito(self, habit_id):
-        if hasattr(self, 'app') and self.app and hasattr(self.app, 'base_datos') and self.app.base_datos:
+        habito = next((h for h in self._habitos_demo if h.get("id") == habit_id), None)
+        if not habito:
+            return
+
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
+        if habito.get("_origen") == "bd" and base_datos and hasattr(base_datos, "eliminar_habito"):
             try:
-                self.app.base_datos.eliminar_habito(habit_id)
+                eliminado = base_datos.eliminar_habito(habit_id)
             except Exception as e:
                 print(f"Error eliminando de BD: {e}")
+                eliminado = False
 
-        self._habitos_demo = [h for h in self._habitos_demo if h['id'] != habit_id]
+            if not eliminado:
+                self._mostrar_dialogo_reporte(
+                    "No se pudo eliminar",
+                    "El hábito no se eliminó de la base de datos. "
+                    "Revisa la consola para más detalle.",
+                )
+                return
+
+            self._refrescar_habitos_desde_bd()
+        else:
+            self._habitos_demo = [
+                h for h in self._habitos_demo if h.get("id") != habit_id
+            ]
+
         if self.dialog:
             self.dialog.dismiss()
         self.cargar_estadisticas()
