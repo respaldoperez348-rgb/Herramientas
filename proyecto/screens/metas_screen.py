@@ -186,8 +186,7 @@ class MetasScreen(MDScreen):
             try:
                 user_id = self.app.usuario_actual.get('id') or self.app.usuario_actual.get('id_usuario', 1)
                 habitos = self.app.base_datos.obtener_habitos_usuario(user_id)
-                if habitos:
-                    return habitos
+                return habitos or []
             except Exception as e:
                 print(f"Nota: Usando hábitos locales para metas: {e}")
 
@@ -316,6 +315,20 @@ class MetasScreen(MDScreen):
 
     def mostrar_dialogo_nueva_meta(self):
         habitos = self.obtener_lista_habitos()
+        if not habitos:
+            self.dialog = MDDialog(
+                title="Sin hábitos",
+                text="Primero crea un hábito en Inicio para poder vincular una meta.",
+                buttons=[
+                    MDRaisedButton(
+                        text="Entendido",
+                        md_bg_color=(0.06, 0.76, 0.52, 1),
+                        on_release=lambda x: self.dialog.dismiss(),
+                    )
+                ],
+            )
+            self.dialog.open()
+            return
         self.form_nueva_meta = FormularioNuevaMeta(habitos)
 
         def _guardar(*args):
