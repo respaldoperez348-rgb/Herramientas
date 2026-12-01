@@ -502,6 +502,8 @@ class BaseDatos:
 
     def eliminar_habito(self, habito_id):
         try:
+            # Las metas están vinculadas al hábito; no dejamos metas huérfanas.
+            self.cursor.execute(self._q("DELETE FROM metas WHERE habito_id = %s"), (habito_id,))
             self.cursor.execute(self._q("DELETE FROM habitos WHERE id = %s"), (habito_id,))
             self.conn.commit()
             return True
@@ -741,11 +743,18 @@ class BaseDatos:
             pct = min(100.0, max(0.0, float(progreso_porcentaje or 0.0)))
             estado = "Completado" if pct >= 100.0 else "En progreso"
 
-            habito_valido = None
-            if habito_id:
-                self.cursor.execute(self._q("SELECT id FROM habitos WHERE id = %s"), (habito_id,))
-                if self._one():
-                    habito_valido = habito_id
+            if not habito_id:
+                print("No se puede crear una meta sin un hábito asociado.")
+                return None
+
+            self.cursor.execute(
+                self._q("SELECT id FROM habitos WHERE id = %s AND usuario_id = %s"),
+                (habito_id, usuario_id),
+            )
+            if not self._one():
+                print("El hábito indicado no existe o no pertenece al usuario.")
+                return None
+            habito_valido = habito_id
 
             fecha_val = fecha_limite if fecha_limite else None
 

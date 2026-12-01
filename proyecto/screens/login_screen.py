@@ -7,11 +7,8 @@ class LoginScreen(MDScreen):
         self.app = None  # Se asignará desde main.py
     
     def on_pre_enter(self):
-        # Sugerir credenciales demo si están vacíos para agilizar pruebas
-        if hasattr(self.ids, 'email') and not self.ids.email.text:
-            self.ids.email.text = "david.tineo@email.com"
-        if hasattr(self.ids, 'contrasena') and not self.ids.contrasena.text:
-            self.ids.contrasena.text = "master.1"
+        # Los campos deben mostrarse vacíos para que se vea el hint_text.
+        # No se precargan credenciales demo.
         if hasattr(self.ids, 'error_form'):
             self.ids.error_form.text = ""
     

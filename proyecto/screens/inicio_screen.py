@@ -5,8 +5,10 @@ from kivymd.uix.button import MDRaisedButton, MDFlatButton, MDFillRoundFlatButto
 from kivymd.uix.dialog import MDDialog
 from kivymd.uix.textfield import MDTextField
 from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.menu import MDDropdownMenu
 from kivy.uix.screenmanager import SlideTransition
 from kivy.clock import Clock
+from kivy.metrics import dp
 from kivy.properties import StringProperty, NumericProperty, BooleanProperty, ListProperty
 from datetime import datetime
 
@@ -169,6 +171,73 @@ class HabitCard(MDCard):
             self.inicio_screen.eliminar_habito_dialog(self.habit_id)
 
 
+def _generar_horarios_habito():
+    """Horas disponibles cada 30 minutos, de 05:00 AM a 11:30 PM."""
+    horarios = []
+    for hora in range(5, 24):
+        for minuto in (0, 30):
+            if hora == 23 and minuto == 30:
+                continue
+            sufijo = "AM" if hora < 12 else "PM"
+            hora12 = hora % 12 or 12
+            horarios.append(f"{hora12:02d}:{minuto:02d} {sufijo}")
+    return horarios
+
+
+HORARIOS_HABITO = _generar_horarios_habito()
+
+
+class SelectorHorario(MDBoxLayout):
+    """Selector desplegable de horario para el formulario de hábitos."""
+
+    def __init__(self, horario_inicial="07:00 PM", **kwargs):
+        super().__init__(**kwargs)
+        self.orientation = 'vertical'
+        self.size_hint_y = None
+        self.height = 46
+        self._horario = horario_inicial or "07:00 PM"
+
+        self.btn_horario = MDRaisedButton(
+            text=f"Horario: {self._horario}",
+            size_hint_x=1,
+            md_bg_color=(0.15, 0.20, 0.30, 1),
+            on_release=self.abrir_menu,
+        )
+        self.add_widget(self.btn_horario)
+
+        self.menu_horario = MDDropdownMenu(
+            caller=self.btn_horario,
+            items=[
+                {
+                    "text": hora,
+                    "viewclass": "OneLineListItem",
+                    "on_release": lambda *args, valor=hora: self.seleccionar(valor),
+                }
+                for hora in HORARIOS_HABITO
+            ],
+            width_mult=3,
+            max_height=dp(360),
+        )
+
+    @property
+    def text(self):
+        return self._horario
+
+    @text.setter
+    def text(self, valor):
+        self._horario = valor or "07:00 PM"
+        if hasattr(self, "btn_horario"):
+            self.btn_horario.text = f"Horario: {self._horario}"
+
+    def abrir_menu(self, *args):
+        self.menu_horario.open()
+
+    def seleccionar(self, hora):
+        self._horario = hora
+        self.btn_horario.text = f"Horario: {hora}"
+        self.menu_horario.dismiss()
+
+
 class NuevoHabitoForm(MDBoxLayout):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -199,15 +268,8 @@ class NuevoHabitoForm(MDBoxLayout):
         )
         self.add_widget(self.cat_field)
 
-        # Horario
-        self.horario_field = MDTextField(
-            hint_text="Horario (ej. 07:00 AM, 08:30 PM)",
-            text="07:00 PM",
-            mode="rectangle",
-            size_hint_y=None,
-            height=46,
-            font_size="13sp"
-        )
+        # Horario (selector con opciones)
+        self.horario_field = SelectorHorario(horario_inicial="07:00 PM")
         self.add_widget(self.horario_field)
 
         # Objetivo diario en minutos
@@ -887,7 +949,8 @@ class InicioScreen(MDScreen):
         nombre = habito['nombre'] if habito else "este hábito"
         self.dialog = MDDialog(
             title="¿Eliminar Hábito?",
-            text=f"¿Estás seguro de que deseas eliminar '{nombre}'?",
+            text=(f"¿Estás seguro de que deseas eliminar '{nombre}'?\n\n"
+                  "También se eliminarán sus metas y recordatorios asociados."),
             buttons=[
                 MDFlatButton(
                     text="Cancelar",
