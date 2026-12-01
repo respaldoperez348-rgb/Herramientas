@@ -6,8 +6,10 @@ from kivymd.uix.button import MDRaisedButton, MDFlatButton, MDFillRoundFlatButto
 from kivymd.uix.dialog import MDDialog
 from kivymd.uix.textfield import MDTextField
 from kivymd.uix.boxlayout import MDBoxLayout
+from kivymd.uix.menu import MDDropdownMenu
 from kivy.uix.screenmanager import SlideTransition
 from kivy.clock import Clock
+from kivy.metrics import dp
 from kivy.properties import StringProperty, NumericProperty, BooleanProperty, ListProperty
 from datetime import datetime
 
@@ -181,6 +183,73 @@ class HabitCard(MDCard):
             self.inicio_screen.eliminar_habito_dialog(self.habit_id)
 
 
+def _generar_horarios_habito():
+    """Horas disponibles cada 30 minutos, de 05:00 AM a 11:30 PM."""
+    horarios = []
+    for hora in range(5, 24):
+        for minuto in (0, 30):
+            if hora == 23 and minuto == 30:
+                continue
+            sufijo = "AM" if hora < 12 else "PM"
+            hora12 = hora % 12 or 12
+            horarios.append(f"{hora12:02d}:{minuto:02d} {sufijo}")
+    return horarios
+
+
+HORARIOS_HABITO = _generar_horarios_habito()
+
+
+class SelectorHorario(MDBoxLayout):
+    """Selector desplegable de horario para el formulario de hábitos."""
+
+    def __init__(self, horario_inicial="07:00 PM", **kwargs):
+        super().__init__(**kwargs)
+        self.orientation = 'vertical'
+        self.size_hint_y = None
+        self.height = 46
+        self._horario = horario_inicial or "07:00 PM"
+
+        self.btn_horario = MDRaisedButton(
+            text=f"Horario: {self._horario}",
+            size_hint_x=1,
+            md_bg_color=(0.15, 0.20, 0.30, 1),
+            on_release=self.abrir_menu,
+        )
+        self.add_widget(self.btn_horario)
+
+        self.menu_horario = MDDropdownMenu(
+            caller=self.btn_horario,
+            items=[
+                {
+                    "text": hora,
+                    "viewclass": "OneLineListItem",
+                    "on_release": lambda *args, valor=hora: self.seleccionar(valor),
+                }
+                for hora in HORARIOS_HABITO
+            ],
+            width_mult=3,
+            max_height=dp(360),
+        )
+
+    @property
+    def text(self):
+        return self._horario
+
+    @text.setter
+    def text(self, valor):
+        self._horario = valor or "07:00 PM"
+        if hasattr(self, "btn_horario"):
+            self.btn_horario.text = f"Horario: {self._horario}"
+
+    def abrir_menu(self, *args):
+        self.menu_horario.open()
+
+    def seleccionar(self, hora):
+        self._horario = hora
+        self.btn_horario.text = f"Horario: {hora}"
+        self.menu_horario.dismiss()
+
+
 class NuevoHabitoForm(MDBoxLayout):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -211,15 +280,8 @@ class NuevoHabitoForm(MDBoxLayout):
         )
         self.add_widget(self.cat_field)
 
-        # Horario
-        self.horario_field = MDTextField(
-            hint_text="Horario (ej. 07:00 AM, 08:30 PM)",
-            text="07:00 PM",
-            mode="rectangle",
-            size_hint_y=None,
-            height=46,
-            font_size="13sp"
-        )
+        # Horario (selector con opciones)
+        self.horario_field = SelectorHorario(horario_inicial="07:00 PM")
         self.add_widget(self.horario_field)
 
         # Objetivo diario en minutos
@@ -369,12 +431,66 @@ class InicioScreen(MDScreen):
         self.current_user_id = None
         self.dialog = None
         self.filtro_busqueda = ""
+        self._habitos_demo = [
+            dict(h, _origen="demo") for h in type(self)._habitos_demo
+        ]
         self._insignias_desbloqueadas_previas = set()
         self._notificacion_mostrada = set()
 
     def ir_a_perfil(self):
         if self.app:
             self.app.cambiar_pantalla('perfil', direccion='left')
+
+    def _refrescar_habitos_desde_bd(self):
+        """Carga los hábitos reales; si la BD está vacía, conserva los demo."""
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
+        if not base_datos or not hasattr(base_datos, "obtener_habitos_usuario"):
+            return False
+
+        user_id = self.current_user_id or 1
+        try:
+            habitos_bd = base_datos.obtener_habitos_usuario(user_id) or []
+        except Exception as e:
+            print(f"Error cargando hábitos de la BD: {e}")
+            return False
+
+        if not habitos_bd:
+            self._habitos_demo = [
+                dict(h, _origen="demo") for h in type(self)._habitos_demo
+            ]
+            return True
+
+        habitos = []
+        for h in habitos_bd:
+            objetivo = int(h.get("objetivo_diario_minutos") or 30)
+            total_segundos = int(h.get("total_segundos") or 0)
+            minutos_hoy = 0
+            if hasattr(base_datos, "obtener_minutos_hoy"):
+                try:
+                    minutos_hoy = int(base_datos.obtener_minutos_hoy(h.get("id")) or 0)
+                except Exception:
+                    minutos_hoy = 0
+
+            porcentaje = int((minutos_hoy / objetivo) * 100) if objetivo else 0
+            habito = dict(h)
+            habito.update({
+                "id": h.get("id"),
+                "descripcion": h.get("descripcion") or "",
+                "objetivo_diario_minutos": objetivo,
+                "categoria": h.get("categoria") or "Salud",
+                "horario": h.get("horario") or "07:00 PM",
+                "total_sesiones": int(h.get("total_sesiones") or 0),
+                "total_segundos": total_segundos,
+                "racha_dias": int(h.get("racha_dias") or 0),
+                "completado_hoy": minutos_hoy >= objetivo if objetivo else False,
+                "progreso_texto": f"{minutos_hoy} / {objetivo} min",
+                "progreso_porcentaje": min(100, porcentaje),
+                "_origen": "bd",
+            })
+            habitos.append(habito)
+
+        self._habitos_demo = habitos
+        return True
 
     def exportar_reporte(self, *args):
         """Botón de Inicio: agenda la generación del Excel sin bloquear el toque."""
@@ -541,6 +657,7 @@ class InicioScreen(MDScreen):
             if hasattr(self.ids, 'avatar_icon'):
                 self.ids.avatar_icon.icon = avatar
 
+            self._refrescar_habitos_desde_bd()
             self.cargar_estadisticas()
             self.calcular_progreso_general()
             self.load_habits()
@@ -862,13 +979,46 @@ class InicioScreen(MDScreen):
         except ValueError:
             objetivo = 30
 
-        for h in self._habitos_demo:
-            if h['id'] == habit_id:
-                h['nombre'] = nombre
-                h['categoria'] = categoria
-                h['horario'] = horario
-                h['objetivo_diario_minutos'] = objetivo
-                break
+        habito = next((h for h in self._habitos_demo if h.get("id") == habit_id), None)
+        if not habito:
+            return
+
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
+        if habito.get("_origen") == "bd" and base_datos and hasattr(base_datos, "actualizar_habito"):
+            descripcion = habito.get("descripcion") or f"Hábito de {categoria}"
+            try:
+                actualizado = base_datos.actualizar_habito(
+                    habit_id, nombre, descripcion, objetivo, categoria, horario
+                )
+            except Exception as e:
+                print(f"Error actualizando hábito en BD: {e}")
+                actualizado = False
+
+            if not actualizado:
+                self._mostrar_dialogo_reporte(
+                    "No se pudo actualizar",
+                    "El hábito no se actualizó en la base de datos. "
+                    "Revisa la consola para más detalle.",
+                )
+                return
+
+            if self.dialog:
+                self.dialog.dismiss()
+            self._refrescar_habitos_desde_bd()
+            for h in self._habitos_demo:
+                if h.get("id") == habit_id:
+                    h["horario"] = horario
+                    break
+        else:
+            for h in self._habitos_demo:
+                if h.get("id") == habit_id:
+                    h['nombre'] = nombre
+                    h['categoria'] = categoria
+                    h['horario'] = horario
+                    h['objetivo_diario_minutos'] = objetivo
+                    break
+            if self.dialog:
+                self.dialog.dismiss()
 
         if self.dialog:
             self.dialog.dismiss()
@@ -887,7 +1037,8 @@ class InicioScreen(MDScreen):
 
         self.dialog = MDDialog(
             title="¿Eliminar Hábito?",
-            text=f"¿Estás seguro de que deseas eliminar '{nombre}'?",
+            text=(f"¿Estás seguro de que deseas eliminar '{nombre}'?\n\n"
+                  "También se eliminarán sus metas y recordatorios asociados."),
             buttons=[
                 MDFlatButton(
                     text="Cancelar",
@@ -912,9 +1063,24 @@ class InicioScreen(MDScreen):
             and self.app.base_datos
         ):
             try:
-                self.app.base_datos.eliminar_habito(habit_id)
+                eliminado = base_datos.eliminar_habito(habit_id)
             except Exception as e:
                 print(f"Error eliminando de BD: {e}")
+                eliminado = False
+
+            if not eliminado:
+                self._mostrar_dialogo_reporte(
+                    "No se pudo eliminar",
+                    "El hábito no se eliminó de la base de datos. "
+                    "Revisa la consola para más detalle.",
+                )
+                return
+
+            self._refrescar_habitos_desde_bd()
+        else:
+            self._habitos_demo = [
+                h for h in self._habitos_demo if h.get("id") != habit_id
+            ]
 
         self._habitos_demo = [
             h for h in self._habitos_demo

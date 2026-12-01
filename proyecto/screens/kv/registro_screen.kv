@@ -1,191 +1,418 @@
-<RegisterScreen>:
-    FloatLayout:
-        # Fondo moderno oscuro con gradiente
-        canvas.before:
-            Color:
-                rgba: 0.04, 0.06, 0.10, 1
-            Rectangle:
-                pos: self.pos
-                size: self.size
-            Color:
-                rgba: 0.88, 0.11, 0.28, 0.08
-            Ellipse:
-                pos: self.width * 0.1, self.height * 0.60
-                size: self.width * 0.8, self.width * 0.8
+#:kivy 2.0.0
+#:import dp kivy.metrics.dp
+#:import ScrollEffect kivy.effects.scroll.ScrollEffect
 
-        MDScrollView:
-            size_hint: 1, 1
-            do_scroll_x: False
-            
+<RegisterScreen>:
+    md_bg_color: app.bg_app
+
+    BoxLayout:
+        orientation: 'horizontal'
+
+        # ================= PANEL IZQUIERDO: MARCA Y CONTEXTO =================
+        MDBoxLayout:
+            orientation: 'vertical'
+            size_hint_x: 0.42
+            md_bg_color: app.nav_bg
+            padding: [dp(36), dp(32), dp(32), dp(28)]
+            spacing: dp(16)
+            canvas.after:
+                Color:
+                    rgba: app.card_border
+                Line:
+                    points: [self.right, self.y, self.right, self.top]
+                    width: 1
+
+            # Logo HabitPulse
+            BoxLayout:
+                orientation: 'horizontal'
+                size_hint_y: None
+                height: dp(44)
+                spacing: dp(12)
+
+                MDCard:
+                    size_hint: None, None
+                    size: dp(38), dp(38)
+                    radius: [dp(10), dp(10), dp(10), dp(10)]
+                    md_bg_color: (app.color_acento[0], app.color_acento[1], app.color_acento[2], 0.16)
+                    line_color: (app.color_acento[0], app.color_acento[1], app.color_acento[2], 0.35)
+                    line_width: 1
+                    elevation: 0
+                    pos_hint: {'center_y': 0.5}
+
+                    AnchorLayout:
+                        anchor_x: 'center'
+                        anchor_y: 'center'
+                        MDIcon:
+                            icon: "chart-timeline-variant"
+                            font_size: "22sp"
+                            size_hint: None, None
+                            size: dp(22), dp(22)
+                            theme_text_color: "Custom"
+                            text_color: app.color_acento
+
+                MDLabel:
+                    text: "HabitPulse"
+                    font_style: "H6"
+                    bold: True
+                    theme_text_color: "Custom"
+                    text_color: app.text_primary
+                    pos_hint: {'center_y': 0.5}
+
+            Widget:
+                size_hint_y: 0.15
+
             BoxLayout:
                 orientation: 'vertical'
                 size_hint_y: None
                 height: self.minimum_height
-                padding: ["20dp", "16dp", "20dp", "24dp"]
-                spacing: "10dp"
+                spacing: dp(10)
 
-                # Cabecera Branding
-                BoxLayout:
-                    orientation: 'vertical'
+                MDLabel:
+                    text: "Construye hábitos que perduren."
+                    font_style: "H4"
+                    bold: True
+                    theme_text_color: "Custom"
+                    text_color: app.text_primary
                     size_hint_y: None
-                    height: "140dp"
-                    spacing: "4dp"
+                    height: self.texture_size[1]
 
-                    MDCard:
-                        size_hint: None, None
-                        size: "56dp", "56dp"
-                        pos_hint: {'center_x': 0.5}
-                        radius: [16, 16, 16, 16]
-                        md_bg_color: 0.88, 0.11, 0.28, 0.2
-                        line_color: 0.88, 0.11, 0.28, 0.5
-                        line_width: 1.2
-                        elevation: 4
-                        
-                        AnchorLayout:
-                            anchor_x: 'center'
-                            anchor_y: 'center'
-                            
-                            MDIcon:
-                                icon: "account-plus"
-                                halign: "center"
-                                valign: "center"
-                                font_size: "30sp"
-                                theme_text_color: "Custom"
-                                text_color: 1, 0.2, 0.4, 1
+                MDLabel:
+                    text: "Crea tu perfil en menos de un minuto y comienza a registrar tus metas, rachas y reportes de avance."
+                    font_style: "Body2"
+                    theme_text_color: "Custom"
+                    text_color: app.text_secondary
+                    size_hint_y: None
+                    height: self.texture_size[1]
 
-                    MDLabel:
-                        text: "HabitPulse"
-                        font_style: "H4"
-                        bold: True
-                        halign: "center"
-                        size_hint_y: None
-                        height: "34dp"
-                        theme_text_color: "Custom"
-                        text_color: 1, 1, 1, 1
+            Widget:
+                size_hint_y: None
+                height: dp(8)
 
-                    MDLabel:
-                        text: "Crear Cuenta"
-                        font_style: "H6"
-                        bold: True
-                        halign: "center"
-                        size_hint_y: None
-                        height: "24dp"
-                        theme_text_color: "Custom"
-                        text_color: 0.95, 0.2, 0.38, 1
+            BoxLayout:
+                orientation: 'vertical'
+                size_hint_y: None
+                height: self.minimum_height
+                spacing: dp(12)
 
-                    MDLabel:
-                        text: "Empieza a transformar tus rutinas hoy"
-                        font_style: "Caption"
-                        halign: "center"
-                        size_hint_y: None
-                        height: "16dp"
-                        theme_text_color: "Custom"
-                        text_color: 0.6, 0.65, 0.75, 1
+                AuthFeatureRow:
+                    icono: "bullseye-arrow"
+                    titulo: "Metas con fecha límite"
+                    subtitulo: "Divide objetivos grandes en progreso medible"
 
-                # Tarjeta Glassmorphism de Registro
+                AuthFeatureRow:
+                    icono: "shield-check-outline"
+                    titulo: "Credenciales seguras"
+                    subtitulo: "Cifrado de contraseñas y validación de datos"
+
+                AuthFeatureRow:
+                    icono: "trophy-outline"
+                    titulo: "Progreso gamificado"
+                    subtitulo: "Niveles, experiencia y medallas por constancia"
+
+            Widget:
+
+            # Pie: selector discreto de tema claro/oscuro
+            BoxLayout:
+                orientation: 'horizontal'
+                size_hint_y: None
+                height: dp(36)
+                spacing: dp(4)
+
+                MDIconButton:
+                    icon: "theme-light-dark"
+                    user_font_size: "18sp"
+                    theme_text_color: "Custom"
+                    text_color: app.text_secondary
+                    size_hint: None, None
+                    size: dp(32), dp(32)
+                    pos_hint: {'center_y': 0.5}
+                    on_release: root.alternar_tema()
+
+                MDTextButton:
+                    text: "Alternar tema claro / oscuro"
+                    font_size: "11.5sp"
+                    theme_text_color: "Custom"
+                    text_color: app.text_secondary
+                    pos_hint: {'center_y': 0.5}
+                    on_release: root.alternar_tema()
+
+        # ================= PANEL DERECHO: FORMULARIO CENTRADO =================
+        ScrollView:
+            size_hint_x: 0.58
+            effect_cls: ScrollEffect
+            do_scroll_x: False
+
+            AnchorLayout:
+                anchor_x: 'center'
+                anchor_y: 'center'
+                size_hint_y: None
+                height: max(self.parent.height, form_card_registro.height + dp(40))
+                padding: [dp(24), dp(20), dp(24), dp(20)]
+
                 MDCard:
+                    id: form_card_registro
                     orientation: 'vertical'
-                    size_hint_x: 1
-                    size_hint_y: None
-                    height: "360dp"
-                    radius: [20, 20, 20, 20]
-                    padding: ["16dp", "16dp", "16dp", "16dp"]
-                    spacing: "8dp"
-                    md_bg_color: 0.08, 0.11, 0.18, 0.75
-                    line_color: 1, 1, 1, 0.12
+                    size_hint: None, None
+                    width: dp(410)
+                    height: self.minimum_height
+                    radius: [dp(16), dp(16), dp(16), dp(16)]
+                    padding: [dp(28), dp(24), dp(28), dp(22)]
+                    spacing: dp(10)
+                    md_bg_color: app.card_bg
+                    line_color: app.card_border
                     line_width: 1
-                    elevation: 8
+                    elevation: 0
 
+                    # Cabecera del formulario
+                    BoxLayout:
+                        orientation: 'vertical'
+                        size_hint_y: None
+                        height: self.minimum_height
+                        spacing: dp(4)
+
+                        MDLabel:
+                            text: "Crear cuenta"
+                            font_style: "H5"
+                            bold: True
+                            theme_text_color: "Custom"
+                            text_color: app.text_primary
+                            size_hint_y: None
+                            height: self.texture_size[1]
+
+                        MDLabel:
+                            text: "Completa tus datos para comenzar en HabitPulse"
+                            font_style: "Caption"
+                            theme_text_color: "Custom"
+                            text_color: app.text_secondary
+                            size_hint_y: None
+                            height: self.texture_size[1]
+
+                    Widget:
+                        size_hint_y: None
+                        height: dp(2)
+
+                    # Campo Usuario
                     MDTextField:
                         id: username
-                        hint_text: "Nombre de Usuario"
+                        hint_text: "Nombre de usuario"
                         icon_left: "account-outline"
                         mode: "rectangle"
+                        multiline: False
+                        write_tab: False
                         size_hint_y: None
-                        height: "44dp"
+                        height: dp(52)
                         font_size: "14sp"
-                        line_color_focus: 0.88, 0.11, 0.28, 1
-                        hint_text_color_normal: 0.5, 0.55, 0.65, 1
-                        hint_text_color_focus: 0.88, 0.11, 0.28, 1
+                        text_color_normal: app.text_primary
+                        text_color_focus: app.text_primary
+                        hint_text_color_normal: app.text_secondary
+                        hint_text_color_focus: app.color_acento
+                        line_color_normal: app.card_border
+                        line_color_focus: app.color_acento
+                        icon_left_color_normal: app.text_secondary
+                        icon_left_color_focus: app.color_acento
+                        cursor_color: app.color_acento
+                        on_text: root.limpiar_error()
+                        on_text_validate: email.focus = True
 
+                    # Campo Correo
                     MDTextField:
                         id: email
-                        hint_text: "Correo Electrónico"
+                        hint_text: "Correo electrónico"
                         icon_left: "email-outline"
                         mode: "rectangle"
+                        multiline: False
+                        write_tab: False
                         size_hint_y: None
-                        height: "44dp"
+                        height: dp(52)
                         font_size: "14sp"
-                        line_color_focus: 0.88, 0.11, 0.28, 1
-                        hint_text_color_normal: 0.5, 0.55, 0.65, 1
-                        hint_text_color_focus: 0.88, 0.11, 0.28, 1
+                        text_color_normal: app.text_primary
+                        text_color_focus: app.text_primary
+                        hint_text_color_normal: app.text_secondary
+                        hint_text_color_focus: app.color_acento
+                        line_color_normal: app.card_border
+                        line_color_focus: app.color_acento
+                        icon_left_color_normal: app.text_secondary
+                        icon_left_color_focus: app.color_acento
+                        cursor_color: app.color_acento
+                        on_text: root.limpiar_error()
+                        on_text_validate: contrasena.focus = True
 
-                    MDTextField:
-                        id: contrasena
-                        hint_text: "Contraseña"
-                        password: True
-                        icon_left: "lock-outline"
-                        mode: "rectangle"
+                    # Campo Contraseña con toggle
+                    RelativeLayout:
                         size_hint_y: None
-                        height: "44dp"
-                        font_size: "14sp"
-                        line_color_focus: 0.88, 0.11, 0.28, 1
-                        hint_text_color_normal: 0.5, 0.55, 0.65, 1
-                        hint_text_color_focus: 0.88, 0.11, 0.28, 1
+                        height: dp(52)
 
-                    MDTextField:
-                        id: confirmar_contra
-                        hint_text: "Confirmar Contraseña"
-                        password: True
-                        icon_left: "lock-check-outline"
-                        mode: "rectangle"
+                        MDTextField:
+                            id: contrasena
+                            hint_text: "Contraseña (mín. 6 caracteres)"
+                            password: root.password_oculto
+                            icon_left: "lock-outline"
+                            mode: "rectangle"
+                            multiline: False
+                            write_tab: False
+                            size_hint: 1, None
+                            height: dp(52)
+                            pos_hint: {'center_y': 0.5}
+                            padding: [dp(12), dp(14), dp(42), dp(12)]
+                            font_size: "14sp"
+                            text_color_normal: app.text_primary
+                            text_color_focus: app.text_primary
+                            hint_text_color_normal: app.text_secondary
+                            hint_text_color_focus: app.color_acento
+                            line_color_normal: app.card_border
+                            line_color_focus: app.color_acento
+                            icon_left_color_normal: app.text_secondary
+                            icon_left_color_focus: app.color_acento
+                            cursor_color: app.color_acento
+                            on_text:
+                                root.limpiar_error()
+                                root.evaluar_fortaleza_password(self.text)
+                            on_text_validate: confirmar_contra.focus = True
+
+                        MDIconButton:
+                            icon: "eye-off-outline" if root.password_oculto else "eye-outline"
+                            user_font_size: "18sp"
+                            theme_text_color: "Custom"
+                            text_color: app.text_secondary
+                            size_hint: None, None
+                            size: dp(36), dp(36)
+                            pos_hint: {'right': 0.98, 'center_y': 0.46}
+                            on_release: root.toggle_password()
+
+                    # Medidor visual de seguridad de contraseña
+                    BoxLayout:
+                        orientation: 'horizontal'
                         size_hint_y: None
-                        height: "44dp"
-                        font_size: "14sp"
-                        line_color_focus: 0.88, 0.11, 0.28, 1
-                        hint_text_color_normal: 0.5, 0.55, 0.65, 1
-                        hint_text_color_focus: 0.88, 0.11, 0.28, 1
+                        height: dp(16) if root.fuerza_texto else dp(0)
+                        opacity: 1 if root.fuerza_texto else 0
+                        spacing: dp(10)
 
+                        Widget:
+                            size_hint_x: 0.58
+                            size_hint_y: None
+                            height: dp(5)
+                            pos_hint: {'center_y': 0.5}
+                            canvas:
+                                Color:
+                                    rgba: app.track_bg
+                                RoundedRectangle:
+                                    pos: self.pos
+                                    size: self.size
+                                    radius: [dp(2.5), dp(2.5), dp(2.5), dp(2.5)]
+                                Color:
+                                    rgba: root.fuerza_color
+                                RoundedRectangle:
+                                    pos: self.pos
+                                    size: (self.width * root.fuerza_progreso, self.height)
+                                    radius: [dp(2.5), dp(2.5), dp(2.5), dp(2.5)]
+
+                        MDLabel:
+                            text: root.fuerza_texto
+                            font_size: "10.5sp"
+                            halign: "right"
+                            size_hint_x: 0.42
+                            theme_text_color: "Custom"
+                            text_color: root.fuerza_color
+
+                    # Campo Confirmar Contraseña con toggle
+                    RelativeLayout:
+                        size_hint_y: None
+                        height: dp(52)
+
+                        MDTextField:
+                            id: confirmar_contra
+                            hint_text: "Confirmar contraseña"
+                            password: root.confirm_oculto
+                            icon_left: "lock-check-outline"
+                            mode: "rectangle"
+                            multiline: False
+                            write_tab: False
+                            size_hint: 1, None
+                            height: dp(52)
+                            pos_hint: {'center_y': 0.5}
+                            padding: [dp(12), dp(14), dp(42), dp(12)]
+                            font_size: "14sp"
+                            text_color_normal: app.text_primary
+                            text_color_focus: app.text_primary
+                            hint_text_color_normal: app.text_secondary
+                            hint_text_color_focus: app.color_acento
+                            line_color_normal: app.card_border
+                            line_color_focus: app.color_acento
+                            icon_left_color_normal: app.text_secondary
+                            icon_left_color_focus: app.color_acento
+                            cursor_color: app.color_acento
+                            on_text: root.limpiar_error()
+                            on_text_validate: root.registrar()
+
+                        MDIconButton:
+                            icon: "eye-off-outline" if root.confirm_oculto else "eye-outline"
+                            user_font_size: "18sp"
+                            theme_text_color: "Custom"
+                            text_color: app.text_secondary
+                            size_hint: None, None
+                            size: dp(36), dp(36)
+                            pos_hint: {'right': 0.98, 'center_y': 0.46}
+                            on_release: root.toggle_confirm_password()
+
+                    # Mensaje de error
                     MDLabel:
                         id: error_form
                         text: ""
                         font_style: "Caption"
                         halign: "center"
                         size_hint_y: None
-                        height: "16dp"
+                        height: dp(26) if self.text else dp(4)
                         theme_text_color: "Custom"
-                        text_color: 1, 0.35, 0.35, 1
+                        text_color: 0.90, 0.25, 0.32, 1
 
+                    # Botón de registro
                     MDFillRoundFlatButton:
                         text: "Crear Cuenta en HabitPulse"
                         font_size: "14sp"
                         bold: True
                         size_hint_x: 1
                         size_hint_y: None
-                        height: "46dp"
-                        md_bg_color: 0.88, 0.11, 0.28, 1
+                        height: dp(44)
+                        md_bg_color: app.color_acento
                         text_color: 1, 1, 1, 1
+                        elevation: 0
                         on_release: root.registrar()
 
-                # Enlace inferior para volver al Login
-                BoxLayout:
-                    orientation: 'horizontal'
-                    size_hint_y: None
-                    height: "36dp"
-                    spacing: "6dp"
-                    
-                    MDLabel:
-                        text: "¿Ya tienes cuenta?"
-                        font_style: "Body2"
-                        halign: "right"
-                        theme_text_color: "Custom"
-                        text_color: 0.55, 0.6, 0.7, 1
-                    
-                    MDTextButton:
-                        text: "Inicia Sesión"
-                        font_size: "14sp"
-                        bold: True
-                        theme_text_color: "Custom"
-                        text_color: 0.88, 0.11, 0.28, 1
-                        pos_hint: {"center_y": 0.5}
-                        on_release: root.go_back()
+                    Widget:
+                        size_hint_y: None
+                        height: dp(1)
+                        canvas:
+                            Color:
+                                rgba: app.card_border
+                            Rectangle:
+                                pos: self.pos
+                                size: self.size
+
+                    # Enlace volver a Login
+                    BoxLayout:
+                        orientation: 'horizontal'
+                        size_hint_y: None
+                        height: dp(28)
+                        spacing: dp(6)
+
+                        Widget:
+
+                        MDLabel:
+                            text: "¿Ya tienes cuenta?"
+                            font_style: "Caption"
+                            adaptive_size: True
+                            text_size: None, None
+                            theme_text_color: "Custom"
+                            text_color: app.text_secondary
+                            pos_hint: {'center_y': 0.5}
+
+                        MDTextButton:
+                            text: "Inicia sesión"
+                            font_size: "13sp"
+                            bold: True
+                            theme_text_color: "Custom"
+                            text_color: app.color_acento
+                            pos_hint: {'center_y': 0.5}
+                            on_release: root.go_back()
+
+                        Widget:

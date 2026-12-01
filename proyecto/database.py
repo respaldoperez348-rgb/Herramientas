@@ -3,6 +3,13 @@ import sqlite3
 import bcrypt
 from datetime import datetime, timedelta
 
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+except ImportError:
+    pass
+
 
 try:
     import psycopg2
@@ -65,18 +72,28 @@ class BaseDatos:
             return False
 
         configuraciones = [
+            # PostgreSQL local (instalación de Windows, puerto 5433).
             {
                 "host": os.getenv("DB_HOST", "localhost"),
                 "database": os.getenv("DB_NAME", "habitos_bd"),
                 "user": os.getenv("DB_USER", "postgres"),
-                "password": os.getenv("DB_PASSWORD", "123456"),
-                "port": os.getenv("DB_PORT", "5432"),
+                "password": os.getenv("DB_PASSWORD", "12345"),
+                "port": os.getenv("DB_PORT", "5433"),
             },
+            # PostgreSQL del docker-compose (puerto 5432).
             {
-                "host": "localhost",
+                "host": os.getenv("DB_HOST", "localhost"),
                 "database": "habitpulse_db",
                 "user": "postgres",
                 "password": "postgrespassword",
+                "port": "5432",
+            },
+            # Configuración anterior, por compatibilidad.
+            {
+                "host": "localhost",
+                "database": "habitos_bd",
+                "user": "postgres",
+                "password": "123456",
                 "port": "5432",
             },
         ]
@@ -151,8 +168,13 @@ class BaseDatos:
                         categoria VARCHAR(50) DEFAULT 'Salud',
                         icono VARCHAR(50) DEFAULT 'run',
                         color VARCHAR(20) DEFAULT '#3b82f6',
+                        horario VARCHAR(20) DEFAULT '07:00 PM',
                         fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )
+                """)
+                self.cursor.execute("""
+                    ALTER TABLE habitos
+                        ADD COLUMN IF NOT EXISTS horario VARCHAR(20) DEFAULT '07:00 PM'
                 """)
                 self.cursor.execute("""
                     CREATE TABLE IF NOT EXISTS sesiones (
@@ -215,9 +237,16 @@ class BaseDatos:
                         categoria TEXT DEFAULT 'Salud',
                         icono TEXT DEFAULT 'run',
                         color TEXT DEFAULT '#3b82f6',
+                        horario TEXT DEFAULT '07:00 PM',
                         fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )
                 """)
+                self.cursor.execute("PRAGMA table_info(habitos)")
+                columnas_habitos = {fila[1] for fila in self.cursor.fetchall()}
+                if "horario" not in columnas_habitos:
+                    self.cursor.execute(
+                        "ALTER TABLE habitos ADD COLUMN horario TEXT DEFAULT '07:00 PM'"
+                    )
                 self.cursor.execute("""
                     CREATE TABLE IF NOT EXISTS sesiones (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -346,7 +375,7 @@ class BaseDatos:
         
 
     # =================== MÉTODOS DE HÁBITOS ===================
-    def crear_habito(self, usuario_id, nombre, descripcion="", objetivo_minutos=30, categoria="Salud"):
+    def crear_habito(self, usuario_id, nombre, descripcion="", objetivo_minutos=30, categoria="Salud", horario="07:00 PM"):
         try:
             mapeo_categorias = {
                 "Salud": {"icono": "dumbbell", "color": "#10b981"},
@@ -363,13 +392,14 @@ class BaseDatos:
             if self.modo == "postgres":
                 self.cursor.execute(
                     """
-                    INSERT INTO habitos (usuario_id, nombre, descripcion, objetivo_diario_minutos, categoria, icono, color)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id, nombre, descripcion, objetivo_diario_minutos, categoria, icono, color, fecha_creacion
+                    INSERT INTO habitos (usuario_id, nombre, descripcion, objetivo_diario_minutos, categoria, icono, color, horario)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id, nombre, descripcion, objetivo_diario_minutos, categoria, icono, color, horario, fecha_creacion
                     """,
                     (
                         usuario_id, nombre, descripcion, objetivo_minutos,
                         categoria, categoria_info["icono"], categoria_info["color"],
+                        horario,
                     ),
                 )
                 habito = self._one()
@@ -377,17 +407,18 @@ class BaseDatos:
  
                 self.cursor.execute(
                     """
-                    INSERT INTO habitos (usuario_id, nombre, descripcion, objetivo_diario_minutos, categoria, icono, color)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO habitos (usuario_id, nombre, descripcion, objetivo_diario_minutos, categoria, icono, color, horario)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         usuario_id, nombre, descripcion, objetivo_minutos,
                         categoria, categoria_info["icono"], categoria_info["color"],
+                        horario,
                     ),
                 )
                 nuevo_id = self.cursor.lastrowid
                 self.cursor.execute(
-                    "SELECT id, nombre, descripcion, objetivo_diario_minutos, categoria, icono, color, fecha_creacion FROM habitos WHERE id = ?",
+                    "SELECT id, nombre, descripcion, objetivo_diario_minutos, categoria, icono, color, horario, fecha_creacion FROM habitos WHERE id = ?",
                     (nuevo_id,),
                 )
                 habito = self._one()
@@ -455,8 +486,52 @@ class BaseDatos:
             print(f"Error obteniendo hábito: {e}")
             return None
 
+    def actualizar_habito(self, habito_id, nombre, descripcion="", objetivo_minutos=30, categoria="Salud", horario="07:00 PM"):
+        try:
+            mapeo_categorias = {
+                "Salud": {"icono": "dumbbell", "color": "#10b981"},
+                "Aprendizaje": {"icono": "book-open", "color": "#3b82f6"},
+                "Productividad": {"icono": "trending-up", "color": "#f59e0b"},
+                "Bienestar": {"icono": "leaf", "color": "#06b6d4"},
+            }
+            categoria_info = mapeo_categorias.get(
+                categoria, {"icono": "checkbox-blank-circle", "color": "#3b82f6"}
+            )
+
+            self.cursor.execute(
+                self._q("""
+                    UPDATE habitos
+                    SET nombre = %s,
+                        descripcion = %s,
+                        objetivo_diario_minutos = %s,
+                        categoria = %s,
+                        icono = %s,
+                        color = %s,
+                        horario = %s
+                    WHERE id = %s
+                """),
+                (
+                    nombre,
+                    descripcion,
+                    objetivo_minutos,
+                    categoria,
+                    categoria_info["icono"],
+                    categoria_info["color"],
+                    horario,
+                    habito_id,
+                ),
+            )
+            self.conn.commit()
+            return self.cursor.rowcount > 0
+        except Exception as e:
+            self.conn.rollback()
+            print(f"Error actualizando hábito: {e}")
+            return False
+
     def eliminar_habito(self, habito_id):
         try:
+            # Las metas están vinculadas al hábito; no dejamos metas huérfanas.
+            self.cursor.execute(self._q("DELETE FROM metas WHERE habito_id = %s"), (habito_id,))
             self.cursor.execute(self._q("DELETE FROM habitos WHERE id = %s"), (habito_id,))
             self.conn.commit()
             return True
@@ -695,11 +770,18 @@ class BaseDatos:
             pct = min(100.0, max(0.0, float(progreso_porcentaje or 0.0)))
             estado = "Completado" if pct >= 100.0 else "En progreso"
 
-            habito_valido = None
-            if habito_id:
-                self.cursor.execute(self._q("SELECT id FROM habitos WHERE id = %s"), (habito_id,))
-                if self._one():
-                    habito_valido = habito_id
+            if not habito_id:
+                print("No se puede crear una meta sin un hábito asociado.")
+                return None
+
+            self.cursor.execute(
+                self._q("SELECT id FROM habitos WHERE id = %s AND usuario_id = %s"),
+                (habito_id, usuario_id),
+            )
+            if not self._one():
+                print("El hábito indicado no existe o no pertenece al usuario.")
+                return None
+            habito_valido = habito_id
 
             fecha_val = fecha_limite if fecha_limite else None
 

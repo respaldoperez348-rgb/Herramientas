@@ -155,11 +155,24 @@ class DetalleHabitoScreen(MDScreen):
                 except Exception:
                     pass
 
-        if self.habito_actual and self.app and getattr(self.app, 'base_datos', None):
+        if (
+            self.habito_actual
+            and self.habito_actual.get('origen') != 'demo'
+            and self.app
+            and getattr(self.app, 'base_datos', None)
+        ):
             try:
                 self.app.base_datos.registrar_sesion(self.habito_actual['id'], duracion_segundos)
             except Exception as e:
                 print(f"Aviso guardando sesión en BD: {e}")
+        elif self.habito_actual and self.habito_actual.get('origen') == 'demo':
+            try:
+                from kivymd.uix.snackbar import Snackbar
+                Snackbar(
+                    text="Hábito de demostración: crea uno propio en Inicio para guardar tu progreso."
+                ).open()
+            except Exception as e:
+                print(f"Aviso: hábito de demostración sin persistencia ({e})")
 
     def volver_atras(self):
         if self.app:
