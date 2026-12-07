@@ -218,11 +218,12 @@ class PerfilScreen(MDScreen):
             buttons=[
                 MDRaisedButton(
                     text="Cerrar",
-                    md_bg_color=(0.14, 0.18, 0.26, 1),
+                    md_bg_color=self.app.color_acento if self.app else (0.88, 0.24, 0.36, 1),
                     on_release=lambda x: self.dialog.dismiss()
                 )
             ],
-            size_hint=(0.92, None)
+            size_hint=(None, None),
+            width=dp(520)
         )
         self.dialog.open()
 

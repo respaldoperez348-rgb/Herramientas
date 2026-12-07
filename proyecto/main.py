@@ -4,6 +4,7 @@ from kivy.core.window import Window
 from kivy.uix.screenmanager import ScreenManager, SlideTransition
 from kivy.core.text import LabelBase
 from kivy.properties import ColorProperty, StringProperty
+from kivy.utils import platform
 import os
 
 try:
@@ -21,8 +22,9 @@ from screens.detalle_habito_screen import DetalleHabitoScreen
 from screens.perfil_screen import PerfilScreen
 from screens.estadisticas_screen import EstadisticasScreen
 
-Window.size = (1080, 680)
-Window.resizable = True
+if platform not in ("android", "ios"):
+    Window.size = (1080, 680)
+    Window.resizable = True
 
 class HabitTrackerApp(MDApp):
     # Propiedades dinámicas reactivas para todo el sistema de interfaz (Tokens calibrados)

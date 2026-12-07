@@ -87,7 +87,7 @@ class AsistenteScreen(MDScreen):
             ]
 
         if habitos_en_riesgo:
-            for item in habitos_en_riesgo:
+            for item in habitos_en_riesgo[:2]:
                 card = AlertaRiesgoCard(
                     id_habito=item.get('id_habito', 0),
                     nombre_habito=item.get('nombre', 'Hábito'),
@@ -99,19 +99,24 @@ class AsistenteScreen(MDScreen):
                 container.add_widget(card)
         else:
             # Mensaje de todos los hábitos saludables
+            bg_ok = self.app.card_item_bg if self.app else (0.14, 0.22, 0.18, 1)
+            txt_ok = self.app.color_progreso if self.app else (0.2, 0.9, 0.6, 1)
             card_saludable = MDCard(
                 orientation='horizontal',
                 size_hint_y=None,
-                height="56dp",
+                height="52dp",
                 radius=["10dp", "10dp", "10dp", "10dp"],
-                md_bg_color=(0.14, 0.22, 0.18, 1),
+                md_bg_color=bg_ok,
+                line_color=self.app.card_border if self.app else (0.2, 0.4, 0.3, 1),
+                line_width=1,
+                elevation=0,
                 padding=["12dp", "8dp"]
             )
             card_saludable.add_widget(
                 MDFlatButton(
-                    text="✓ Excelente: Ningún hábito se encuentra en riesgo de abandono (< 50%).",
+                    text="Excelente: Ningún hábito se encuentra en riesgo de abandono (< 50%).",
                     theme_text_color="Custom",
-                    text_color=(0.2, 0.9, 0.6, 1)
+                    text_color=txt_ok
                 )
             )
             container.add_widget(card_saludable)

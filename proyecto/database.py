@@ -1,7 +1,15 @@
+import hashlib
+import hmac
 import os
+import secrets
+import shutil
 import sqlite3
-import bcrypt
 from datetime import datetime, timedelta
+
+try:
+    import bcrypt
+except ImportError:
+    bcrypt = None
 
 try:
     from dotenv import load_dotenv
@@ -20,25 +28,98 @@ except ImportError:
 
 
 
-class BaseDatos:
-    def __init__(self):
-        db_host = os.getenv("DB_HOST", "localhost")
-        db_name = os.getenv("DB_NAME", "habitos_bd")
-        db_user = os.getenv("DB_USER", "postgres")
-        db_password = os.getenv("DB_PASSWORD", "12345")
-        db_port = os.getenv("DB_PORT", "5432")
+def encriptar_contrasena(contrasena):
+    """Genera un hash seguro (bcrypt en escritorio o PBKDF2-SHA256 en Android)."""
+    if bcrypt is not None:
+        sal = bcrypt.gensalt()
+        encriptada = bcrypt.hashpw(contrasena.encode("utf-8"), sal)
+        return encriptada.decode("utf-8")
 
-        self.conn = psycopg2.connect(
-            host=db_host,
-            database=db_name,
-            user=db_user,
-            password=db_password,
-            port=db_port,
-        )
-        self.cursor = self.conn.cursor(cursor_factory=RealDictCursor)
-        print("Conectado a la base de datos")
-        self._verificar_esquema_compatible()
+    sal_hex = secrets.token_hex(16)
+    clave_hash = hashlib.pbkdf2_hmac(
+        "sha256",
+        contrasena.encode("utf-8"),
+        bytes.fromhex(sal_hex),
+        120000,
+    ).hex()
+    return f"pbkdf2_sha256${sal_hex}${clave_hash}"
+
+
+def verificar_contrasena(contrasena, contrasena_encriptada):
+    """Verifica una contraseña en texto plano contra bcrypt o PBKDF2-SHA256."""
+    try:
+        if isinstance(contrasena_encriptada, bytes):
+            contrasena_str = contrasena_encriptada.decode("utf-8")
+        else:
+            contrasena_str = str(contrasena_encriptada or "")
+
+        if contrasena_str.startswith("pbkdf2_sha256$"):
+            partes = contrasena_str.split("$")
+            if len(partes) != 3:
+                return False
+            _, sal_hex, hash_esperado = partes
+            hash_actual = hashlib.pbkdf2_hmac(
+                "sha256",
+                contrasena.encode("utf-8"),
+                bytes.fromhex(sal_hex),
+                120000,
+            ).hex()
+            return hmac.compare_digest(hash_actual, hash_esperado)
+
+        if bcrypt is not None:
+            return bcrypt.checkpw(contrasena.encode("utf-8"), contrasena_str.encode("utf-8"))
+        return False
+    except Exception:
+        return False
+
+
+class BaseDatos:
+    def __init__(self, ruta_sqlite=None):
+        os.environ.setdefault("PGCLIENTENCODING", "UTF8")
+        self.modo = "postgres"
+        self.conn = None
+        self.cursor = None
+
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        if ruta_sqlite is None:
+            android_private = os.environ.get("ANDROID_PRIVATE")
+            if android_private:
+                os.makedirs(android_private, exist_ok=True)
+                destino = os.path.join(android_private, "habitpulse.db")
+                origen_empaquetado = os.path.join(base_dir, "habitpulse.db")
+                if not os.path.exists(destino) and os.path.exists(origen_empaquetado):
+                    shutil.copy2(origen_empaquetado, destino)
+                ruta_sqlite = destino
+            else:
+                ruta_sqlite = os.path.join(base_dir, "habitpulse.db")
+        self.ruta_sqlite = ruta_sqlite
+
+        if self._conectar_postgres():
+            self._verificar_esquema_compatible()
+        else:
+            self._conectar_sqlite()
+
         self.crear_tablas()
+        if self.modo == "sqlite" and bcrypt is None:
+            self._asegurar_hash_demo_android()
+
+    def _asegurar_hash_demo_android(self):
+        """Convierte el hash bcrypt de la cuenta demo a PBKDF2 en Android si falta bcrypt."""
+        try:
+            self.cursor.execute(
+                self._q("SELECT id, contrasena FROM usuarios WHERE email=%s"),
+                ("david.tineo@email.com",),
+            )
+            fila = self._one()
+            if fila and str(fila.get("contrasena", "")).startswith("$2"):
+                nuevo_hash = encriptar_contrasena("master.1")
+                self.cursor.execute(
+                    self._q("UPDATE usuarios SET contrasena=%s WHERE id=%s"),
+                    (nuevo_hash, fila["id"]),
+                )
+                self.conn.commit()
+        except Exception as e:
+            print(f"Aviso actualizando clave demo Android: {e}")
 
     def _verificar_esquema_compatible(self):
         """Verifica si existen tablas antiguas sin columna 'id' y limpia el esquema si es incompatible."""
@@ -297,15 +378,10 @@ class BaseDatos:
 
     # =================== MÉTODOS DE USUARIOS ===================
     def encriptar_contrasena(self, contrasena):
-        sal = bcrypt.gensalt()
-        encriptada = bcrypt.hashpw(contrasena.encode("utf-8"), sal)
-        return encriptada.decode("utf-8")
+        return encriptar_contrasena(contrasena)
 
     def verificar_contrasena(self, contrasena, contrasena_encriptada):
-        try:
-            return bcrypt.checkpw(contrasena.encode("utf-8"), contrasena_encriptada.encode("utf-8"))
-        except Exception:
-            return False
+        return verificar_contrasena(contrasena, contrasena_encriptada)
 
     def registrar_usuario(self, nombre_usuario, email, contrasena):
         try:

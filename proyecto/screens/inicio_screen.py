@@ -7,6 +7,7 @@ from kivymd.uix.dialog import MDDialog
 from kivymd.uix.textfield import MDTextField
 from kivymd.uix.boxlayout import MDBoxLayout
 from kivymd.uix.menu import MDDropdownMenu
+from kivymd.uix.list import OneLineListItem
 from kivy.uix.screenmanager import SlideTransition
 from kivy.clock import Clock
 from kivy.metrics import dp
@@ -424,6 +425,7 @@ class InicioScreen(MDScreen):
     ]
 
     avatar_icono = StringProperty("lightning-bolt")
+    progreso_general_ratio = NumericProperty(0.68)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -675,6 +677,10 @@ class InicioScreen(MDScreen):
         minutos_totales = sum(
             h.get('total_segundos', 0) // 60 for h in self._habitos_demo
         )
+        completados_hoy = sum(
+            1 for h in self._habitos_demo if h.get('completado_hoy')
+        )
+        total_habitos = len(self._habitos_demo)
 
         minutos_hoy = sum(
             h.get('objetivo_diario_minutos', 30)
@@ -683,10 +689,10 @@ class InicioScreen(MDScreen):
         )
 
         if hasattr(self.ids, 'sesiones'):
-            self.ids.sesiones.text = str(total_sesiones)
+            self.ids.sesiones.text = f"{completados_hoy}/{total_habitos}" if total_habitos else "0/0"
 
         if hasattr(self.ids, 'tiempo'):
-            self.ids.tiempo.text = str(minutos_totales or 120)
+            self.ids.tiempo.text = f"{minutos_totales} min"
 
         if hasattr(self.ids, 'racha'):
             self.ids.racha.text = f"{racha_max}d"
@@ -708,6 +714,8 @@ class InicioScreen(MDScreen):
                 if h.get('completado_hoy')
             )
             porcentaje = int((completados / total) * 100)
+
+        self.progreso_general_ratio = round(porcentaje / 100.0, 3)
 
         if hasattr(self.ids, 'barra_progreso_general'):
             self.ids.barra_progreso_general.value = porcentaje
@@ -813,19 +821,39 @@ class InicioScreen(MDScreen):
     def actualizar_estado_habito(
         self, habit_id, completado, sesiones, racha, total_min
     ):
+        objetivo_hab = 30
+        origen_hab = "demo"
         for h in self._habitos_demo:
             if h['id'] == habit_id:
                 h['completado_hoy'] = completado
                 h['total_sesiones'] = sesiones
                 h['racha_dias'] = racha
                 h['total_segundos'] = total_min * 60
+                objetivo_hab = int(h.get('objetivo_diario_minutos', 30) or 30)
+                origen_hab = h.get('_origen', 'demo')
+                if completado:
+                    h['progreso_texto'] = f"{objetivo_hab} / {objetivo_hab} min"
+                    h['progreso_porcentaje'] = 100
+                else:
+                    h['progreso_texto'] = f"0 / {objetivo_hab} min"
+                    h['progreso_porcentaje'] = 0
                 break
+
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
+        if completado and origen_hab == "bd" and base_datos and hasattr(base_datos, "registrar_sesion"):
+            try:
+                mins_hoy = base_datos.obtener_minutos_hoy(habit_id) if hasattr(base_datos, "obtener_minutos_hoy") else 0
+                if mins_hoy == 0:
+                    base_datos.registrar_sesion(habit_id, objetivo_hab * 60)
+            except Exception as e:
+                print(f"Aviso registrando check diario en BD: {e}")
 
         self.cargar_estadisticas()
         self.calcular_progreso_general()
 
     def add_new_habit(self):
         form = NuevoHabitoForm()
+        color_btn = self.app.color_acento if self.app and hasattr(self.app, 'color_acento') else (0.88, 0.24, 0.36, 1)
 
         self.dialog = MDDialog(
             title="Nuevo Hábito HabitPulse",
@@ -838,11 +866,12 @@ class InicioScreen(MDScreen):
                 ),
                 MDRaisedButton(
                     text="Crear Hábito",
-                    md_bg_color=(0.88, 0.11, 0.28, 1),
+                    md_bg_color=color_btn,
                     on_release=lambda x: self.crear_habito(form)
                 )
             ],
-            size_hint=(0.9, None)
+            size_hint=(None, None),
+            width=dp(460)
         )
 
         self.dialog.open()
@@ -857,27 +886,48 @@ class InicioScreen(MDScreen):
             return
 
         try:
-            objetivo = int(obj_text) if obj_text else 30
+            objetivo = max(1, int(obj_text)) if obj_text else 30
         except ValueError:
             objetivo = 30
 
-        nuevo_h = {
-            "id": max(
-                (h['id'] for h in self._habitos_demo),
-                default=0
-            ) + 1,
-            "nombre": nombre,
-            "descripcion": f"Hábito de {categoria}",
-            "total_sesiones": 0,
-            "racha_dias": 0,
-            "total_segundos": 0,
-            "objetivo_diario_minutos": objetivo,
-            "categoria": categoria,
-            "horario": horario,
-            "completado_hoy": False
-        }
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
+        user_id = self.current_user_id or 1
+        guardado_bd = False
 
-        self._habitos_demo.append(nuevo_h)
+        if base_datos and hasattr(base_datos, "crear_habito"):
+            try:
+                nuevo_id = base_datos.crear_habito(
+                    user_id,
+                    nombre,
+                    f"Hábito de {categoria}",
+                    objetivo,
+                    categoria,
+                    horario,
+                )
+                if nuevo_id:
+                    guardado_bd = True
+                    self._refrescar_habitos_desde_bd()
+            except Exception as e:
+                print(f"Aviso creando hábito en BD: {e}")
+
+        if not guardado_bd:
+            nuevo_h = {
+                "id": max(
+                    (h['id'] for h in self._habitos_demo),
+                    default=0
+                ) + 1,
+                "nombre": nombre,
+                "descripcion": f"Hábito de {categoria}",
+                "total_sesiones": 0,
+                "racha_dias": 0,
+                "total_segundos": 0,
+                "objetivo_diario_minutos": objetivo,
+                "categoria": categoria,
+                "horario": horario,
+                "completado_hoy": False,
+                "_origen": "demo"
+            }
+            self._habitos_demo.append(nuevo_h)
 
         if self.dialog:
             self.dialog.dismiss()
@@ -918,7 +968,8 @@ class InicioScreen(MDScreen):
                     habito.get('objetivo_diario_minutos', 30)
                     if habito.get('completado_hoy') else 0
                 ),
-                "completado_hoy": habito.get('completado_hoy', False)
+                "completado_hoy": habito.get('completado_hoy', False),
+                "origen": habito.get('_origen', 'demo')
             }
 
             self.app.cambiar_pantalla(
@@ -942,6 +993,7 @@ class InicioScreen(MDScreen):
         form.obj_field.text = str(
             habito.get('objetivo_diario_minutos', 30)
         )
+        color_btn = self.app.color_acento if self.app and hasattr(self.app, 'color_acento') else (0.88, 0.24, 0.36, 1)
 
         self.dialog = MDDialog(
             title="Editar Hábito",
@@ -954,13 +1006,14 @@ class InicioScreen(MDScreen):
                 ),
                 MDRaisedButton(
                     text="Guardar",
-                    md_bg_color=(0.88, 0.11, 0.28, 1),
+                    md_bg_color=color_btn,
                     on_release=lambda x: self.actualizar_habito(
                         habit_id, form
                     )
                 )
             ],
-            size_hint=(0.9, None)
+            size_hint=(None, None),
+            width=dp(460)
         )
 
         self.dialog.open()
@@ -1050,17 +1103,20 @@ class InicioScreen(MDScreen):
                     on_release=lambda x: self.eliminar_habito(habit_id)
                 )
             ],
-            size_hint=(0.85, None)
+            size_hint=(None, None),
+            width=dp(420)
         )
 
         self.dialog.open()
 
     def eliminar_habito(self, habit_id):
+        habito = next((h for h in self._habitos_demo if h.get("id") == habit_id), None)
+        base_datos = getattr(self.app, "base_datos", None) if self.app else None
         if (
-            hasattr(self, 'app')
-            and self.app
-            and hasattr(self.app, 'base_datos')
-            and self.app.base_datos
+            habito
+            and habito.get("_origen") == "bd"
+            and base_datos
+            and hasattr(base_datos, "eliminar_habito")
         ):
             try:
                 eliminado = base_datos.eliminar_habito(habit_id)
@@ -1081,11 +1137,6 @@ class InicioScreen(MDScreen):
             self._habitos_demo = [
                 h for h in self._habitos_demo if h.get("id") != habit_id
             ]
-
-        self._habitos_demo = [
-            h for h in self._habitos_demo
-            if h['id'] != habit_id
-        ]
 
         if self.dialog:
             self.dialog.dismiss()
@@ -1168,25 +1219,27 @@ class InicioScreen(MDScreen):
 
                 container.add_widget(item)
 
+        color_btn = self.app.color_acento if self.app and hasattr(self.app, 'color_acento') else (0.88, 0.24, 0.36, 1)
         self.dialog = MDDialog(
-            title="🏆 Logros & Rango RPG HabitPulse",
+            title="Logros y Rango RPG HabitPulse",
             type="custom",
             content_cls=content,
             buttons=[
                 MDRaisedButton(
-                    text="¡Entendido, a por más!",
-                    md_bg_color=(0.88, 0.11, 0.28, 1),
+                    text="Cerrar",
+                    md_bg_color=color_btn,
                     on_release=lambda x: self.dialog.dismiss()
                 )
             ],
-            size_hint=(0.95, None)
+            size_hint=(None, None),
+            width=dp(520)
         )
 
         self.dialog.open()
 
     def mostrar_felicitacion_logro(self, ins_info):
         dlg = MDDialog(
-            title="🏆 ¡NUEVA INSIGNIA DESBLOQUEADA!",
+            title="Nueva Insignia Desbloqueada",
             text=(
                 f"¡Excelente constancia! Has desbloqueado "
                 f"'{ins_info['titulo']}' "
@@ -1196,12 +1249,13 @@ class InicioScreen(MDScreen):
             ),
             buttons=[
                 MDRaisedButton(
-                    text="¡Aceptar!",
-                    md_bg_color=(0.16, 0.85, 0.55, 1),
+                    text="Aceptar",
+                    md_bg_color=(0.06, 0.72, 0.50, 1),
                     on_release=lambda x: dlg.dismiss()
                 )
             ],
-            size_hint=(0.85, None)
+            size_hint=(None, None),
+            width=dp(420)
         )
 
         dlg.open()

@@ -1,0 +1,52 @@
+name: Build HabitPulse Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Instalar dependencias del sistema para Buildozer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git zip unzip openjdk-17-jdk autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 \
+            cmake libffi-dev libssl-dev automake
+
+      - name: Instalar Buildozer y Cython
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          pip install buildozer==1.5.0 cython==0.29.36
+
+      - name: Caché de Buildozer y Android SDK/NDK
+        uses: actions/cache@v4
+        with:
+          path: proyecto/.buildozer
+          key: ${{ runner.os }}-buildozer-${{ hashFiles('proyecto/buildozer.spec') }}
+          restore-keys: |
+            ${{ runner.os }}-buildozer-
+
+      - name: Compilar APK Debug con Buildozer
+        working-directory: proyecto
+        run: buildozer -v android debug
+
+      - name: Subir APK compilado como Artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: HabitPulse-Android-APK
+          path: proyecto/bin/*.apk
+          if-no-files-found: error

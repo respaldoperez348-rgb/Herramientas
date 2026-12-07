@@ -28,11 +28,18 @@ class RecordatorioCard(MDCard):
         self.screen_padre = kwargs.pop('screen_padre', None)
         super().__init__(**kwargs)
 
+    def toggle_switch(self, switch_instance, nuevo_estado):
+        self.cambiar_estado_switch(bool(nuevo_estado))
+
     def cambiar_estado_switch(self, nuevo_estado):
         if self.activo != nuevo_estado:
             self.activo = nuevo_estado
             if self.screen_padre:
                 self.screen_padre.cambiar_estado_recordatorio(self.id_recordatorio, nuevo_estado)
+
+    def probar_alarma(self):
+        if self.screen_padre:
+            self.screen_padre.probar_alarma_dialog(self.nombre_habito, self.hora, self.mensaje)
 
     def eliminar_recordatorio(self):
         if self.screen_padre:
@@ -403,3 +410,21 @@ class RecordatoriosScreen(MDScreen):
 
         self._recordatorios_locales.append(nuevo_rec_dict)
         self.cargar_recordatorios()
+
+    def probar_alarma_dialog(self, nombre_habito, hora, mensaje):
+        color_btn = self.app.color_acento if self.app and hasattr(self.app, 'color_acento') else (0.88, 0.24, 0.36, 1)
+        detalle = mensaje.strip() if mensaje else f"Es momento de completar tu hábito '{nombre_habito}'."
+        self.dialog = MDDialog(
+            title=f"Alarma programada · {hora}",
+            text=f"{nombre_habito}\n\n{detalle}",
+            buttons=[
+                MDRaisedButton(
+                    text="Entendido",
+                    md_bg_color=color_btn,
+                    on_release=lambda x: self.dialog.dismiss(),
+                )
+            ],
+            size_hint=(None, None),
+            width=dp(380),
+        )
+        self.dialog.open()
